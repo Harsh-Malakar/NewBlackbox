@@ -43,6 +43,28 @@ public class AttributionSourceUtils {
             if (attributionSource == null) return;
             
             Class<?> attributionSourceClass = attributionSource.getClass();
+
+            // Android 12+ stores uid/packageName inside mAttributionSourceState
+            try {
+                java.lang.reflect.Field stateField = attributionSourceClass.getDeclaredField("mAttributionSourceState");
+                stateField.setAccessible(true);
+                Object state = stateField.get(attributionSource);
+                if (state != null) {
+                    try {
+                        java.lang.reflect.Field fUid = state.getClass().getField("uid");
+                        fUid.setAccessible(true);
+                        fUid.setInt(state, BlackBoxCore.getHostUid());
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        java.lang.reflect.Field fPkg = state.getClass().getField("packageName");
+                        fPkg.setAccessible(true);
+                        fPkg.set(state, BlackBoxCore.getHostPkg());
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (NoSuchFieldException ignored) {
+            }
             
             
             String[] uidFieldNames = {"mUid", "uid", "mCallingUid", "callingUid", "mSourceUid", "sourceUid"};

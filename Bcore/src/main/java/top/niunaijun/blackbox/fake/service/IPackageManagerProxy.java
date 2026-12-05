@@ -9,11 +9,13 @@ import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
+import android.content.pm.Signature;
 import android.os.Build;
 import android.util.Log;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -25,6 +27,7 @@ import black.android.content.pm.BRPackageManager;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
+import top.niunaijun.blackbox.core.env.BoxRuntimeConfig;
 import top.niunaijun.blackbox.fake.FakeCore;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
@@ -99,6 +102,13 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             if (resolveInfo != null) {
                 return resolveInfo;
             }
+            if (BoxRuntimeConfig.get().isStrictIsolation()) {
+                String action = intent != null ? intent.getAction() : null;
+                boolean isPicker = Intent.ACTION_GET_CONTENT.equals(action) || Intent.ACTION_OPEN_DOCUMENT.equals(action);
+                if (!isPicker && (intent == null || !AppSystemEnv.isOpenPackage(intent.getComponent()))) {
+                    return null;
+                }
+            }
             return method.invoke(who, args);
         }
     }
@@ -113,6 +123,11 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, flags, resolvedType, BlackBoxCore.getUserId());
             if (resolveInfo != null) {
                 return resolveInfo;
+            }
+            if (BoxRuntimeConfig.get().isStrictIsolation()) {
+                if (intent == null || !AppSystemEnv.isOpenPackage(intent.getComponent())) {
+                    return null;
+                }
             }
             return method.invoke(who, args);
         }
@@ -132,27 +147,22 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             String packageName = (String) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
-            
-            
-            if ("com.android.vending".equals(packageName)) {
-                return createFakeGooglePlayServicesPackageInfo();
-            }
-            
+
             PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, flags, BlackBoxCore.getUserId());
             if (packageInfo != null) {
-                
                 if (packageInfo.requestedPermissions != null && packageInfo.requestedPermissionsFlags != null) {
+                    boolean maskVirtual = BoxRuntimeConfig.get().isMaskRealData();
                     for (int i = 0; i < packageInfo.requestedPermissions.length; i++) {
                         String perm = packageInfo.requestedPermissions[i];
-                        if (perm != null && (perm.equals(android.Manifest.permission.RECORD_AUDIO)
-                                || perm.equals("android.permission.FOREGROUND_SERVICE_MICROPHONE")
-                                || perm.equals(android.Manifest.permission.MODIFY_AUDIO_SETTINGS)
-                                || perm.equals(android.Manifest.permission.CAPTURE_AUDIO_OUTPUT))) {
+                        if (perm != null && (maskVirtual || isAudioPermission(perm) || isStorageOrMediaPermission(perm))) {
                             packageInfo.requestedPermissionsFlags[i] |= PackageInfo.REQUESTED_PERMISSION_GRANTED;
                         }
                     }
                 }
                 return packageInfo;
+            }
+            if ("com.android.vending".equals(packageName)) {
+                return createFakeGooglePlayServicesPackageInfo();
             }
             if (AppSystemEnv.isOpenPackage(packageName)) {
                 return method.invoke(who, args);
@@ -259,7 +269,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int flags = MethodParameterUtils.toInt(args[0]);
             List<ApplicationInfo> installedApplications = BlackBoxCore.getBPackageManager().getInstalledApplications(flags, BlackBoxCore.getUserId());
-            return ParceledListSliceCompat.create(installedApplications);
+            return ParceledListSliceCompat.create(method, installedApplications);
         }
     }
 
@@ -270,7 +280,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int flags = MethodParameterUtils.toInt(args[0]);
             List<PackageInfo> installedPackages = BlackBoxCore.getBPackageManager().getInstalledPackages(flags, BlackBoxCore.getUserId());
-            return ParceledListSliceCompat.create(installedPackages);
+            return ParceledListSliceCompat.create(method, installedPackages);
         }
     }
 
@@ -302,7 +312,46 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             int flags = MethodParameterUtils.toInt(args[2]);
             List<ProviderInfo> providers = BlackBoxCore.getBPackageManager().
                     queryContentProviders(BlackBoxCore.getAppProcessName(), BlackBoxCore.getBUid(), flags, BlackBoxCore.getUserId());
-            return ParceledListSliceCompat.create(providers);
+            return ParceledListSliceCompat.create(method, providers);
+        }
+    }
+
+    @ProxyMethod("queryIntentActivities")
+    public static class QueryIntentActivities extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
+            String type = MethodParameterUtils.getFirstParam(args, String.class);
+            Integer flagsObj = MethodParameterUtils.getFirstParam(args, Integer.class);
+            int flags = flagsObj != null ? flagsObj : 0;
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryIntentActivities(intent, flags, type, BActivityThread.getUserId());
+            if ((resolves == null || resolves.isEmpty()) && !BoxRuntimeConfig.get().isStrictIsolation()) {
+                return method.invoke(who, args);
+            }
+            if (BuildCompat.isN()) {
+                return ParceledListSliceCompat.create(method, resolves);
+            }
+            return resolves;
+        }
+    }
+
+    @ProxyMethod("queryIntentServices")
+    public static class QueryIntentServices extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
+            Integer flagsObj = MethodParameterUtils.getFirstParam(args, Integer.class);
+            int flags = flagsObj != null ? flagsObj : 0;
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryIntentServices(intent, flags, BActivityThread.getUserId());
+            if ((resolves == null || resolves.isEmpty()) && !BoxRuntimeConfig.get().isStrictIsolation()) {
+                return method.invoke(who, args);
+            }
+            if (BuildCompat.isN()) {
+                return ParceledListSliceCompat.create(method, resolves);
+            }
+            return resolves;
         }
     }
 
@@ -318,7 +367,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 
             
             if (BuildCompat.isN()) {
-                return ParceledListSliceCompat.create(resolves);
+                return ParceledListSliceCompat.create(method, resolves);
             }
 
             
@@ -334,6 +383,14 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             int flags = MethodParameterUtils.toInt(args[1]);
             ProviderInfo providerInfo = BlackBoxCore.getBPackageManager().resolveContentProvider(authority, flags, BActivityThread.getUserId());
             if (providerInfo == null) {
+                if (BoxRuntimeConfig.get().isStrictIsolation() &&
+                        !"settings".equals(authority) &&
+                        !"media".equals(authority) &&
+                        !"telephony".equals(authority) &&
+                        (authority == null || (!authority.startsWith("com.google.android.gsf") &&
+                                !authority.startsWith("com.google.android.gms")))) {
+                    return null;
+                }
                 return method.invoke(who, args);
             }
             return providerInfo;
@@ -364,6 +421,119 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
+    @ProxyMethod("checkSignatures")
+    public static class CheckSignatures extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args != null && args.length >= 2 && args[0] instanceof String && args[1] instanceof String) {
+                int res = checkPkgSignatures((String) args[0], (String) args[1]);
+                if (res != Integer.MIN_VALUE) {
+                    return res;
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("checkUidSignatures")
+    public static class CheckUidSignatures extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args != null && args.length >= 2 && args[0] instanceof Integer && args[1] instanceof Integer) {
+                int uid1 = (Integer) args[0];
+                int uid2 = (Integer) args[1];
+                if (uid1 == BlackBoxCore.getHostUid()) uid1 = BActivityThread.getBUid();
+                if (uid2 == BlackBoxCore.getHostUid()) uid2 = BActivityThread.getBUid();
+                String[] pkgs1 = BlackBoxCore.getBPackageManager().getPackagesForUid(uid1);
+                String[] pkgs2 = BlackBoxCore.getBPackageManager().getPackagesForUid(uid2);
+                if (pkgs1 != null && pkgs1.length > 0 && pkgs2 != null && pkgs2.length > 0) {
+                    int res = checkPkgSignatures(pkgs1[0], pkgs2[0]);
+                    if (res != Integer.MIN_VALUE) {
+                        return res;
+                    }
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("hasSigningCertificate")
+    public static class HasSigningCertificate extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args != null && args.length >= 3 && args[0] instanceof String && args[1] instanceof byte[]) {
+                Boolean match = hasPackageCertificate((String) args[0], (byte[]) args[1], MethodParameterUtils.toInt(args[2]));
+                if (match != null) {
+                    return match;
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("hasUidSigningCertificate")
+    public static class HasUidSigningCertificate extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args != null && args.length >= 3 && args[0] instanceof Integer && args[1] instanceof byte[]) {
+                int uid = (Integer) args[0];
+                if (uid == BlackBoxCore.getHostUid()) uid = BActivityThread.getBUid();
+                String[] pkgs = BlackBoxCore.getBPackageManager().getPackagesForUid(uid);
+                if (pkgs != null) {
+                    for (String p : pkgs) {
+                        Boolean match = hasPackageCertificate(p, (byte[]) args[1], MethodParameterUtils.toInt(args[2]));
+                        if (Boolean.TRUE.equals(match)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    private static int checkPkgSignatures(String pkg1, String pkg2) {
+        if (pkg1 == null || pkg2 == null) return Integer.MIN_VALUE;
+        if (pkg1.equals(pkg2)) return PackageManager.SIGNATURE_MATCH;
+        PackageInfo p1 = BlackBoxCore.getBPackageManager().getPackageInfo(pkg1, PackageManager.GET_SIGNATURES, BlackBoxCore.getUserId());
+        PackageInfo p2 = BlackBoxCore.getBPackageManager().getPackageInfo(pkg2, PackageManager.GET_SIGNATURES, BlackBoxCore.getUserId());
+        if (p1 == null || p2 == null) {
+            return Integer.MIN_VALUE;
+        }
+        Signature[] s1 = p1.signatures;
+        Signature[] s2 = p2.signatures;
+        if (s1 == null || s1.length == 0 || s2 == null || s2.length == 0) {
+            return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
+        }
+        return Arrays.equals(s1, s2) ? PackageManager.SIGNATURE_MATCH : PackageManager.SIGNATURE_NO_MATCH;
+    }
+
+    private static Boolean hasPackageCertificate(String pkg, byte[] certificate, int type) {
+        if (pkg == null || certificate == null) return null;
+        PackageInfo info = BlackBoxCore.getBPackageManager().getPackageInfo(pkg, PackageManager.GET_SIGNATURES, BlackBoxCore.getUserId());
+        if (info == null || info.signatures == null) {
+            return null;
+        }
+        for (Signature sig : info.signatures) {
+            if (sig == null) continue;
+            byte[] raw = sig.toByteArray();
+            if (type == PackageManager.CERT_INPUT_RAW_X509 && Arrays.equals(raw, certificate)) {
+                return true;
+            }
+            if (type == PackageManager.CERT_INPUT_SHA256) {
+                try {
+                    byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw);
+                    if (Arrays.equals(digest, certificate)) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
     @ProxyMethod("getInstallerPackageName")
     public static class GetInstallerPackageName extends MethodHook {
         @Override
@@ -378,7 +548,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             
-            return ParceledListSliceCompat.create(new ArrayList<>());
+            return ParceledListSliceCompat.create(method, new ArrayList<>());
         }
     }
 
@@ -413,27 +583,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             String permission = (String) args[0];
-            String packageName = (String) args[1];
-            
-            
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting audio permission: " + permission + " to " + packageName);
+            if (isVirtualizedSandboxPermission(permission)) {
                 return PackageManager.PERMISSION_GRANTED;
             }
-
-            
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting storage/media permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            
-            
-            if (isNotificationOrXiaomiPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting notification/Xiaomi permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            
-            
             return method.invoke(who, args);
         }
     }
@@ -443,29 +595,37 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             String permission = (String) args[0];
-            String packageName = (String) args[1];
-            
-            
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting audio permission: " + permission + " to " + packageName);
+            if (isVirtualizedSandboxPermission(permission)) {
                 return PackageManager.PERMISSION_GRANTED;
             }
-
-            
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting storage/media permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            
-            
-            if (isNotificationOrXiaomiPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting notification/Xiaomi permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            
-            
             return method.invoke(who, args);
         }
+    }
+
+    private static boolean isVirtualizedSandboxPermission(String permission) {
+        if (permission == null) return false;
+        if (isAudioPermission(permission)
+                || isStorageOrMediaPermission(permission)
+                || isNotificationOrXiaomiPermission(permission)) {
+            return true;
+        }
+        return BoxRuntimeConfig.get().isMaskRealData() && (
+                permission.equals(android.Manifest.permission.READ_PHONE_STATE)
+                || permission.equals("android.permission.READ_PHONE_NUMBERS")
+                || permission.equals(android.Manifest.permission.CALL_PHONE)
+                || permission.equals(android.Manifest.permission.READ_CONTACTS)
+                || permission.equals(android.Manifest.permission.WRITE_CONTACTS)
+                || permission.equals(android.Manifest.permission.READ_CALL_LOG)
+                || permission.equals(android.Manifest.permission.WRITE_CALL_LOG)
+                || permission.equals(android.Manifest.permission.READ_SMS)
+                || permission.equals(android.Manifest.permission.RECEIVE_SMS)
+                || permission.equals(android.Manifest.permission.SEND_SMS)
+                || permission.equals(android.Manifest.permission.CAMERA)
+                || permission.equals(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                || permission.equals(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                || permission.equals(android.Manifest.permission.READ_CALENDAR)
+                || permission.equals(android.Manifest.permission.WRITE_CALENDAR)
+        );
     }
 
     @ProxyMethod("shouldShowRequestPermissionRationale")

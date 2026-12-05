@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:app="http://schemas.android.com/apk/res-auto">
+
+
+    <item
+            android:id="@+id/main_add_app"
+            android:icon="@drawable/ic_add"
+            android:title="@string/installed_app"
+            app:showAsAction="always" />
+
+    <item
+            android:id="@+id/main_show_hidden"
+            android:title="@string/show_hidden_apps"
+            android:checkable="true"
+            app:showAsAction="never" />
+
+    <item
+            android:id="@+id/main_setting"
+            android:title="@string/setting"
+            app:showAsAction="never" />
+
+    <item
+        android:id="@+id/main_termux"
+        android:title="@string/open_termux"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/fake_location"
+        android:title="@string/fake_location"
+        app:showAsAction="never" />
+
+    <item
+            android:id="@+id/main_git"
+            android:title="@string/open_source_path"
+            app:showAsAction="never" />
+
+    <item
+            android:id="@+id/main_tg"
+            android:title="@string/tg_group"
+            app:showAsAction="never" />
+</menu>

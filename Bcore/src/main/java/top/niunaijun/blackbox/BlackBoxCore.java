@@ -70,6 +70,7 @@ import top.niunaijun.blackbox.utils.DexCrashPrevention;
 import top.niunaijun.blackbox.utils.NativeCrashPrevention;
 import top.niunaijun.blackbox.utils.CrashMonitor;
 import top.niunaijun.blackbox.utils.StoragePermissionHelper;
+import top.niunaijun.blackbox.utils.CrashDumper;
 import top.niunaijun.blackbox.utils.LogSender;
 
 
@@ -349,11 +350,17 @@ public class BlackBoxCore extends ClientConfiguration {
         if (isMainProcess() && !isBlackProcessRunning()) {
             Slog.w(TAG, "Main process trying to access service " + name + " but black process not running, starting it...");
             startBlackProcess();
-            
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+
+            for (int i = 0; i < 20; i++) {
+                try {
+                    Thread.sleep(25);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                if (isBlackProcessRunning()) {
+                    break;
+                }
             }
         }
         
@@ -860,7 +867,7 @@ public class BlackBoxCore extends ClientConfiguration {
         String processName = getProcessName(getContext());
         if (processName.equals(BlackBoxCore.getHostPkg())) {
             mProcessType = ProcessType.Main;
-            startLogcat();
+            CrashDumper.flushPendingNativeCrashes(getContext());
         } else if (processName.endsWith(getContext().getString(R.string.black_box_service_name))) {
             mProcessType = ProcessType.Server;
         } else {
@@ -1265,6 +1272,26 @@ public class BlackBoxCore extends ClientConfiguration {
         return mClientConfiguration.isDisableFlagSecure();
     }
 
+    @Override
+    public boolean isSupportGameGuardian() {
+        return mClientConfiguration != null && mClientConfiguration.isSupportGameGuardian();
+    }
+
+    @Override
+    public boolean isGsmSpoofEnabled() {
+        return mClientConfiguration == null || mClientConfiguration.isGsmSpoofEnabled();
+    }
+
+    @Override
+    public String getGsmCarrierProfile() {
+        return mClientConfiguration != null ? mClientConfiguration.getGsmCarrierProfile() : "auto";
+    }
+
+    @Override
+    public boolean isTermuxSupportEnabled() {
+        return mClientConfiguration == null || mClientConfiguration.isTermuxSupportEnabled();
+    }
+
 
 
     @Override
@@ -1275,144 +1302,6 @@ public class BlackBoxCore extends ClientConfiguration {
     @Override
     public boolean requestInstallPackage(File file, int userId) {
         return mClientConfiguration.requestInstallPackage(file, userId);
-    }
-
-    private void startLogcat() {
-        new Thread(() -> {
-            File logFile = null;
-            Context context = getContext();
-            String fileName = context.getPackageName() + "_logcat.txt";
-            boolean useMediaStore = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
-            
-            
-            logDeviceInfo();
-            
-            try {
-                if (useMediaStore) {
-                    
-                    android.content.ContentValues values = new android.content.ContentValues();
-                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName);
-                    values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
-                    values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/logs");
-                    android.net.Uri uri = context.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri != null) {
-                        try (java.io.OutputStream out = context.getContentResolver().openOutputStream(uri)) {
-                            
-                            ShellUtils.execCommand("logcat -c", false);
-                            java.lang.Process process = Runtime.getRuntime().exec("logcat");
-                            try (java.io.InputStream in = process.getInputStream()) {
-                                byte[] buffer = new byte[4096];
-                                int len;
-                                while ((len = in.read(buffer)) != -1) {
-                                    out.write(buffer, 0, len);
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    
-                    File docuentsdir = new File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "logs");
-                    if (!docuentsdir.exists()) {
-                        docuentsdir.mkdirs();
-                    }
-                    logFile = new File(docuentsdir, fileName);
-                    FileUtils.deleteDir(logFile);
-                    ShellUtils.execCommand("logcat -c", false);
-                    ShellUtils.execCommand("logcat -f " + logFile.getAbsolutePath(), false);
-                }
-            } catch (Exception e) {
-                Slog.e(TAG, "Failed to save logcat: " + e.getMessage());
-            }
-        }).start();
-    }
-
-    
-    private void logDeviceInfo() {
-        try {
-            Slog.i(TAG, "╔══════════════════════════════════════════════════════════════╗");
-            Slog.i(TAG, "║                    DEVICE INFORMATION                        ║");
-            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
-            
-            
-            Slog.i(TAG, "║ Android Version: " + Build.VERSION.RELEASE);
-            Slog.i(TAG, "║ SDK Level: " + Build.VERSION.SDK_INT);
-            Slog.i(TAG, "║ Build ID: " + Build.ID);
-            Slog.i(TAG, "║ Build Display: " + Build.DISPLAY);
-            
-            
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                Slog.i(TAG, "║ Security Patch: " + Build.VERSION.SECURITY_PATCH);
-            }
-            
-            
-            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
-            Slog.i(TAG, "║ Manufacturer: " + Build.MANUFACTURER);
-            Slog.i(TAG, "║ Brand: " + Build.BRAND);
-            Slog.i(TAG, "║ Model: " + Build.MODEL);
-            Slog.i(TAG, "║ Device: " + Build.DEVICE);
-            Slog.i(TAG, "║ Product: " + Build.PRODUCT);
-            Slog.i(TAG, "║ Board: " + Build.BOARD);
-            Slog.i(TAG, "║ Hardware: " + Build.HARDWARE);
-            
-            
-            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
-            Slog.i(TAG, "║ Supported ABIs: " + String.join(", ", Build.SUPPORTED_ABIS));
-            if (Build.SUPPORTED_32_BIT_ABIS.length > 0) {
-                Slog.i(TAG, "║ 32-bit ABIs: " + String.join(", ", Build.SUPPORTED_32_BIT_ABIS));
-            }
-            if (Build.SUPPORTED_64_BIT_ABIS.length > 0) {
-                Slog.i(TAG, "║ 64-bit ABIs: " + String.join(", ", Build.SUPPORTED_64_BIT_ABIS));
-            }
-            
-            
-            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
-            Slog.i(TAG, "║ Fingerprint: " + Build.FINGERPRINT);
-            Slog.i(TAG, "║ Type: " + Build.TYPE);
-            Slog.i(TAG, "║ Tags: " + Build.TAGS);
-            
-            
-            try {
-                Runtime runtime = Runtime.getRuntime();
-                long maxMem = runtime.maxMemory() / (1024 * 1024);
-                long totalMem = runtime.totalMemory() / (1024 * 1024);
-                long freeMem = runtime.freeMemory() / (1024 * 1024);
-                Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
-                Slog.i(TAG, "║ Max Heap: " + maxMem + " MB");
-                Slog.i(TAG, "║ Total Heap: " + totalMem + " MB");
-                Slog.i(TAG, "║ Free Heap: " + freeMem + " MB");
-                Slog.i(TAG, "║ Used Heap: " + (totalMem - freeMem) + " MB");
-            } catch (Exception e) {
-                Slog.w(TAG, "║ Memory info unavailable: " + e.getMessage());
-            }
-            
-            
-            try {
-                Context context = getContext();
-                if (context != null) {
-                    Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
-                    Slog.i(TAG, "║ Package: " + context.getPackageName());
-                    android.content.pm.PackageInfo pInfo = context.getPackageManager()
-                            .getPackageInfo(context.getPackageName(), 0);
-                    Slog.i(TAG, "║ App Version: " + pInfo.versionName);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        Slog.i(TAG, "║ Version Code: " + pInfo.getLongVersionCode());
-                    } else {
-                        Slog.i(TAG, "║ Version Code: " + pInfo.versionCode);
-                    }
-                }
-            } catch (Exception e) {
-                Slog.w(TAG, "║ App info unavailable: " + e.getMessage());
-            }
-            
-            
-            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
-            Slog.i(TAG, "║ Timestamp: " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", 
-                    java.util.Locale.getDefault()).format(new java.util.Date()));
-            Slog.i(TAG, "╚══════════════════════════════════════════════════════════════╝");
-            
-        } catch (Exception e) {
-            Slog.e(TAG, "Failed to log device info: " + e.getMessage());
-        }
     }
 
     @SuppressWarnings("deprecation")
@@ -1756,28 +1645,17 @@ public class BlackBoxCore extends ClientConfiguration {
 
     
     public static boolean isRunningApplication(String packageName, int userId) {
-        
+        if (packageName == null || packageName.isEmpty()) {
+            return false;
+        }
         try {
-            
-            android.app.ActivityManager am = (android.app.ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return false;
-            
-            
-            
-            ServiceManager.get();
-            top.niunaijun.blackbox.core.system.am.ActivityStack stack =
-                (top.niunaijun.blackbox.core.system.am.ActivityStack) ServiceManager.getService(ServiceManager.ACTIVITY_MANAGER);
-            if (stack == null) return false;
-            java.util.Map<Integer, top.niunaijun.blackbox.core.system.am.TaskRecord> tasks =
-                    top.niunaijun.blackbox.utils.Reflector.with(stack).field("mTasks").get();
-            if (tasks == null) return false;
-            for (top.niunaijun.blackbox.core.system.am.TaskRecord task : tasks.values()) {
-                if (task.userId == userId && task.taskAffinity != null && task.taskAffinity.contains(packageName)) {
-                    
-                    for (top.niunaijun.blackbox.core.system.am.ActivityRecord activity : task.activities) {
-                        if (!activity.finished) {
-                            return true;
-                        }
+            top.niunaijun.blackbox.entity.am.RunningAppProcessInfo info =
+                    getBActivityManager().getRunningAppProcesses(packageName, userId);
+            if (info != null && info.mAppProcessInfoList != null) {
+                for (ActivityManager.RunningAppProcessInfo proc : info.mAppProcessInfoList) {
+                    if (packageName.equals(proc.processName) ||
+                            (proc.pkgList != null && java.util.Arrays.asList(proc.pkgList).contains(packageName))) {
+                        return true;
                     }
                 }
             }
@@ -1785,6 +1663,18 @@ public class BlackBoxCore extends ClientConfiguration {
             Slog.w(TAG, "isRunningApplication failed: " + e.getMessage());
         }
         return false;
+    }
+
+    public static int getRunningProcessCount(int userId) {
+        try {
+            top.niunaijun.blackbox.entity.am.RunningAppProcessInfo info =
+                    getBActivityManager().getRunningAppProcesses("", userId);
+            if (info != null && info.mAppProcessInfoList != null) {
+                return info.mAppProcessInfoList.size();
+            }
+        } catch (Exception ignored) {
+        }
+        return 0;
     }
 
     
@@ -2069,26 +1959,16 @@ public class BlackBoxCore extends ClientConfiguration {
     }
 
     public void sendLogs(String caption, boolean async, LogSendListener listener) {
-        String chatId = mClientConfiguration != null ? mClientConfiguration.getLogSenderChatId() : null;
-        if (chatId == null || chatId.isEmpty()) return;
-
-        Runnable sendTask = () -> {
+        Runnable exportTask = () -> {
             try {
-                
                 File cacheDir = getContext().getCacheDir();
-                File tempLog = File.createTempFile("crash_log_", ".txt", cacheDir);
-
-
+                File tempLog = File.createTempFile("diag_log_", ".txt", cacheDir);
                 String deviceInfo = getDeviceInfoString();
 
-
                 try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tempLog)) {
-                    
-                    String header = "Caption: " + caption + "\n\n" + deviceInfo + "\n\n--- LOGCAT ---\n";
+                    String header = "Report: " + caption + "\n\n" + deviceInfo + "\n\n--- LOCAL DIAGNOSTICS ---\n";
                     fos.write(header.getBytes("UTF-8"));
-                    
-                    
-                    java.lang.Process process = Runtime.getRuntime().exec("logcat -d -v threadtime");
+                    java.lang.Process process = Runtime.getRuntime().exec("logcat -d -t 400 -v threadtime");
                     try (java.io.InputStream in = process.getInputStream()) {
                         byte[] buffer = new byte[8192];
                         int len;
@@ -2098,78 +1978,22 @@ public class BlackBoxCore extends ClientConfiguration {
                     }
                     fos.flush();
                 }
-                
-                
-                String error = LogSender.send(chatId, tempLog, deviceInfo);
-                if (error != null) {
-                    Slog.e(TAG, "Log upload failed: " + error);
-                    
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                         try {
-                             android.widget.Toast.makeText(getContext(), "Log Upload Failed: " + error, android.widget.Toast.LENGTH_LONG).show();
-                         } catch (Exception e) {}
-                        if (listener != null) {
-                            listener.onFailure(error);
-                        }
-                    });
-                    
-                    
-                    if (getContext() != null) {
-                        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-                        if (nm != null) {
-                            String channelId = getContext().getPackageName() + ".blackbox_core";
-                            Notification.Builder builder;
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                builder = new Notification.Builder(getContext(), channelId);
-                            } else {
-                                builder = new Notification.Builder(getContext());
-                            }
-                            
-                            builder.setSmallIcon(android.R.drawable.stat_notify_error)
-                                   .setContentTitle("BlackBox Log Upload Failed")
-                                   .setContentText(error)
-                                   .setAutoCancel(true);
-                                   
-                            nm.notify(9999, builder.build());
-                        }
-                    }
-                } else {
-                    
-                     new Handler(Looper.getMainLooper()).post(() -> {
-                         try {
-                             android.widget.Toast.makeText(getContext(), "Log Upload Success", android.widget.Toast.LENGTH_SHORT).show();
-                         } catch (Exception e) {}
-                         if (listener != null) {
-                             listener.onSuccess();
-                         }
-                     });
 
-                    
-                    if (getContext() != null) {
-                        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-                        if (nm != null) {
-                            String channelId = getContext().getPackageName() + ".blackbox_core";
-                            Notification.Builder builder;
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                builder = new Notification.Builder(getContext(), channelId);
-                            } else {
-                                builder = new Notification.Builder(getContext());
-                            }
-
-                            builder.setSmallIcon(android.R.drawable.stat_sys_upload_done)
-                                   .setContentTitle("BlackBox Log Upload")
-                                   .setContentText("Logs sent successfully")
-                                   .setAutoCancel(true);
-
-                            nm.notify(9999, builder.build());
-                        }
-                    }
-                }
-                
-                
+                String savedPath = LogSender.saveLocalDiagnostics(getContext(), tempLog);
                 tempLog.delete();
+
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (savedPath != null) {
+                        try {
+                            android.widget.Toast.makeText(getContext(), "Saved: " + savedPath, android.widget.Toast.LENGTH_LONG).show();
+                        } catch (Exception ignored) {}
+                        if (listener != null) listener.onSuccess();
+                    } else {
+                        if (listener != null) listener.onFailure("Failed to export local diagnostics");
+                    }
+                });
             } catch (Exception e) {
-                Slog.e(TAG, "Failed to send logs: " + e.getMessage());
+                Slog.e(TAG, "Failed to export diagnostics: " + e.getMessage());
                 new Handler(Looper.getMainLooper()).post(() -> {
                     if (listener != null) {
                         listener.onFailure(e.getMessage());
@@ -2179,9 +2003,9 @@ public class BlackBoxCore extends ClientConfiguration {
         };
 
         if (async) {
-            new Thread(sendTask).start();
+            new Thread(exportTask).start();
         } else {
-            sendTask.run();
+            exportTask.run();
         }
     }
 

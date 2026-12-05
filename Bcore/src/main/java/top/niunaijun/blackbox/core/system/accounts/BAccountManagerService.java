@@ -116,7 +116,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public void onPackageInstalled(String packageName, int userId) {
-        loadAuthenticatorCache(packageName);
+        loadAuthenticatorCache(null);
     }
 
     private void loadAccounts() {
@@ -199,14 +199,14 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public AuthenticatorDescription[] getAuthenticatorTypes(int userId) throws RemoteException {
-        
-        BUserAccounts userAccounts = getUserAccounts(userId);
         List<AuthenticatorDescription> authenticatorDescriptions = new ArrayList<>();
-        synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                AuthenticatorInfo authenticatorInfo = mAuthenticatorCache.authenticators.get(account.account.type);
-                if (authenticatorInfo != null) {
-                    authenticatorDescriptions.add(authenticatorInfo.desc);
+        synchronized (mAuthenticatorCache.authenticators) {
+            if (mAuthenticatorCache.authenticators.isEmpty()) {
+                loadAuthenticatorCache(null);
+            }
+            for (AuthenticatorInfo info : mAuthenticatorCache.authenticators.values()) {
+                if (info != null && info.desc != null) {
+                    authenticatorDescriptions.add(info.desc);
                 }
             }
         }
@@ -215,13 +215,13 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public Account[] getAccountsForPackage(String packageName, int uid, int userId) throws RemoteException {
-        
         BUserAccounts userAccounts = getUserAccounts(userId);
         List<Account> accounts = new ArrayList<>();
         synchronized (userAccounts.lock) {
             for (BAccount account : userAccounts.accounts) {
-                Integer visibility = account.visibility.get(packageName);
-                if (visibility != null && visibility == AccountManager.VISIBILITY_VISIBLE) {
+                int visibility = resolveAccountVisibility(account.account, packageName, userAccounts);
+                if (visibility != AccountManager.VISIBILITY_NOT_VISIBLE
+                        || top.niunaijun.blackbox.core.GmsCore.isGoogleAppOrService(packageName)) {
                     accounts.add(account.account);
                 }
             }
@@ -231,14 +231,14 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public Account[] getAccountsByTypeForPackage(String type, String packageName, int userId) throws RemoteException {
-        
         BUserAccounts userAccounts = getUserAccounts(userId);
         List<Account> accounts = new ArrayList<>();
         synchronized (userAccounts.lock) {
             for (BAccount account : userAccounts.accounts) {
-                if (account.account.type.equals(type)) {
-                    Integer visibility = account.visibility.get(packageName);
-                    if (visibility != null && visibility == AccountManager.VISIBILITY_VISIBLE) {
+                if (type == null || account.account.type.equals(type)) {
+                    int visibility = resolveAccountVisibility(account.account, packageName, userAccounts);
+                    if (visibility != AccountManager.VISIBILITY_NOT_VISIBLE
+                            || top.niunaijun.blackbox.core.GmsCore.isGoogleAppOrService(packageName)) {
                         accounts.add(account.account);
                     }
                 }
@@ -253,7 +253,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         List<Account> accounts = new ArrayList<>();
         synchronized (userAccounts.lock) {
             for (BAccount account : userAccounts.accounts) {
-                if (account.account.type.equals(accountType)) {
+                if (accountType == null || account.account.type.equals(accountType)) {
                     accounts.add(account.account);
                 }
             }
@@ -686,7 +686,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public void addAccountAsUser(IAccountManagerResponse response, String accountType, String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch, Bundle options, int userId) throws RemoteException {
-        
+        addAccount(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, userId);
     }
 
     @Override

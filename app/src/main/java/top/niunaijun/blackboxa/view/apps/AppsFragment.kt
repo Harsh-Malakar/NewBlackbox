@@ -20,6 +20,7 @@ import com.afollestad.materialdialogs.MaterialDialog
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.bean.AppInfo
+import top.niunaijun.blackboxa.biz.cache.AppVisibilityPrefs
 import top.niunaijun.blackboxa.databinding.FragmentAppsBinding
 import top.niunaijun.blackboxa.util.InjectionUtil
 import top.niunaijun.blackboxa.util.ShortcutUtil
@@ -147,6 +148,10 @@ class AppsFragment : Fragment() {
 
             mAdapter.setItemClickListener { _, data, _ ->
                 try {
+                    if (!data.hasLaunchActivity) {
+                        toast(R.string.no_launch_activity_hint)
+                        return@setItemClickListener
+                    }
                     showLoading()
                     viewModel.launchApk(data.packageName, userID)
                 } catch (e: Exception) {
@@ -337,9 +342,23 @@ class AppsFragment : Fragment() {
                 try {
                     popupMenu = PopupMenu(requireContext(),view).also {
                         it.inflate(R.menu.app_menu)
+                        it.menu.findItem(R.id.app_toggle_hide)?.setTitle(
+                            if (data.isHidden) R.string.app_unhide else R.string.app_hide
+                        )
                         it.setOnMenuItemClickListener { item ->
                             try {
                                 when (item.itemId) {
+                                    R.id.app_toggle_hide -> {
+                                        val hide = !data.isHidden
+                                        AppVisibilityPrefs.setAppHidden(
+                                            userID,
+                                            data.packageName,
+                                            data.hasLaunchActivity,
+                                            hide
+                                        )
+                                        refreshApps()
+                                    }
+
                                     R.id.app_remove -> {
                                         if (data.isXpModule) {
                                             toast(R.string.uninstall_module_toast)
@@ -507,6 +526,14 @@ class AppsFragment : Fragment() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error showing clear dialog: ${e.message}")
+        }
+    }
+
+    fun refreshApps() {
+        try {
+            viewModel.getInstalledApps(userID)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error refreshing apps: ${e.message}")
         }
     }
 

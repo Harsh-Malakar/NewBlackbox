@@ -1,10 +1,10 @@
 package top.niunaijun.blackbox.core;
 
 import top.niunaijun.blackbox.BlackBoxCore;
-
+import top.niunaijun.blackbox.utils.CrashDumper;
 
 public class CrashHandler implements Thread.UncaughtExceptionHandler {
-    private Thread.UncaughtExceptionHandler mDefaultHandler;
+    private final Thread.UncaughtExceptionHandler mDefaultHandler;
 
     public static void create() {
         new CrashHandler();
@@ -17,9 +17,15 @@ public class CrashHandler implements Thread.UncaughtExceptionHandler {
 
     @Override
     public void uncaughtException(Thread t, Throwable e) {
+        try {
+            CrashDumper.dumpCrash(BlackBoxCore.getContext(), t, e);
+        } catch (Throwable ignored) {
+        }
         if (BlackBoxCore.get().getExceptionHandler() != null) {
             BlackBoxCore.get().getExceptionHandler().uncaughtException(t, e);
         }
-        mDefaultHandler.uncaughtException(t, e);
+        if (mDefaultHandler != null) {
+            mDefaultHandler.uncaughtException(t, e);
+        }
     }
 }

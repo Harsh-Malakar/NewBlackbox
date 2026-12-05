@@ -33,6 +33,25 @@ public class AbiUtils {
         }
     }
 
+    public static boolean isSupportBundle(File baseApk, java.util.List<File> splitApks) {
+        boolean hasAnyAbi = false;
+        boolean hasMatch = false;
+        java.util.List<File> all = new java.util.ArrayList<>();
+        if (baseApk != null) all.add(baseApk);
+        if (splitApks != null) all.addAll(splitApks);
+        for (File f : all) {
+            AbiUtils utils = new AbiUtils(f);
+            if (!utils.isEmptyAib()) {
+                hasAnyAbi = true;
+                if (BlackBoxCore.is64Bit() ? utils.is64Bit() : utils.is32Bit()) {
+                    hasMatch = true;
+                    break;
+                }
+            }
+        }
+        return !hasAnyAbi || hasMatch;
+    }
+
     public AbiUtils(File apkFile) {
         ZipFile zipFile = null;
         try {

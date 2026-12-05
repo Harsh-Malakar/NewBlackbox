@@ -25,10 +25,19 @@ public class NativeUtils {
             nativeLibDir.mkdirs();
         }
         try (ZipFile zipfile = new ZipFile(apk.getAbsolutePath())) {
+            if (Build.SUPPORTED_ABIS != null) {
+                for (String abi : Build.SUPPORTED_ABIS) {
+                    if (findAndCopyNativeLib(zipfile, abi, nativeLibDir)) {
+                        return;
+                    }
+                }
+            }
             if (findAndCopyNativeLib(zipfile, Build.CPU_ABI, nativeLibDir)) {
                 return;
             }
-
+            if (findAndCopyNativeLib(zipfile, "armeabi-v7a", nativeLibDir)) {
+                return;
+            }
             findAndCopyNativeLib(zipfile, "armeabi", nativeLibDir);
         } finally {
             Log.d(TAG, "Done! +" + (System.currentTimeMillis() - startTime) + "ms");

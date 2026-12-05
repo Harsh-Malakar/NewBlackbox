@@ -7,6 +7,7 @@ import java.lang.reflect.Method;
 
 import black.android.app.BRActivityClient;
 import black.android.util.BRSingleton;
+import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.fake.frameworks.BActivityManager;
 import top.niunaijun.blackbox.fake.hook.ClassInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
@@ -94,6 +95,30 @@ public class IActivityClientProxy extends ClassInvocationStub {
             ActivityManager.TaskDescription td = (ActivityManager.TaskDescription) args[1];
             args[1] = TaskDescriptionCompat.fix(td);
             return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getLaunchedFromPackage")
+    public static class GetLaunchedFromPackage extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args != null && args.length > 0 && args[0] instanceof IBinder) {
+                String caller = BActivityManager.get().getCallingPackage((IBinder) args[0], BActivityThread.getUserId());
+                if (caller != null && !caller.isEmpty()) {
+                    return caller;
+                }
+            }
+            String appPkg = BActivityThread.getAppPackageName();
+            return appPkg != null ? appPkg : method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getLaunchedFromUid")
+    public static class GetLaunchedFromUid extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            int buid = BActivityThread.getBUid();
+            return buid > 0 ? buid : method.invoke(who, args);
         }
     }
 }

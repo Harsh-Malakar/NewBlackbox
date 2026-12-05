@@ -45,7 +45,10 @@ public class SystemProviderStub extends ClassInvocationStub implements BContentP
         if ("asBinder".equals(method.getName())) {
             return method.invoke(mBase, args);
         }
-        
+        if (VirtualProviderMask.isMaskedArgs(args)) {
+            return VirtualProviderMask.handleMaskedCall(method, args);
+        }
+
         String methodName = method.getName();
         
         

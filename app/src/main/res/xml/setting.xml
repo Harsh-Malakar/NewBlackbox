@@ -1,40 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
-        xmlns:app="http://schemas.android.com/apk/res-auto">
+    xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <PreferenceCategory app:title="@string/cat_isolation">
 
+        <SwitchPreferenceCompat
+            app:key="strict_isolation"
+            app:title="@string/strict_isolation"
+            app:summary="@string/strict_isolation_summary"
+            app:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            app:key="mask_real_data"
+            app:title="@string/mask_real_data"
+            app:summary="@string/mask_real_data_summary"
+            app:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            app:key="floating_nav_bar"
+            app:title="@string/floating_nav_bar"
+            app:summary="@string/floating_nav_bar_summary"
+            app:defaultValue="true" />
+
+    </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/other">
 
+        <SwitchPreferenceCompat
+            app:key="support_game_guardian"
+            app:title="@string/support_game_guardian"
+            app:summary="@string/support_game_guardian_off" />
+
+        <SwitchPreferenceCompat
+            app:key="root_hide"
+            app:title="@string/hide_root"
+            app:summary="@string/hide_root_summary" />
+
+        <SwitchPreferenceCompat
+            app:key="daemon_enable"
+            app:title="@string/daemon_enable"
+            app:summary="@string/daemon_enable_summary" />
+
+        <SwitchPreferenceCompat
+            app:key="disable_flag_secure"
+            app:title="@string/disable_flag_secure"
+            app:summary="@string/disable_flag_secure_summary" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/cat_gsm_gms">
+
         <Preference
-                android:key="gms_manager"
-                android:title="@string/gms_manager"
-                android:summary="@string/jump_gms"/>
-
-
+            android:key="gms_manager"
+            android:title="@string/gms_manager"
+            android:summary="@string/jump_gms" />
 
         <SwitchPreferenceCompat
-                app:key="root_hide"
-                app:title="@string/hide_root" />
+            app:key="gsm_spoof_enable"
+            app:title="@string/gsm_spoof_enable"
+            app:summary="@string/gsm_spoof_summary" />
+
+        <ListPreference
+            app:key="gsm_carrier_profile"
+            app:title="@string/gsm_carrier_profile"
+            app:entries="@array/gsm_carrier_entries"
+            app:entryValues="@array/gsm_carrier_values"
+            app:defaultValue="auto"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/cat_termux">
 
         <SwitchPreferenceCompat
-                app:key="daemon_enable"
-                app:title="@string/daemon_enable" />
-
-        <SwitchPreferenceCompat
-                app:key="use_vpn_network"
-                app:title="@string/use_vpn_network"
-                app:summary="@string/use_vpn_network_summary" />
-
-        <SwitchPreferenceCompat
-                app:key="disable_flag_secure"
-                app:title="@string/disable_flag_secure"
-                app:summary="@string/disable_flag_secure_summary" />
+            app:key="termux_support"
+            app:title="@string/termux_support"
+            app:summary="@string/termux_support_summary" />
 
         <Preference
-                android:key="send_logs"
-                android:title="Send Logs"
-                android:summary="Upload debug logs to developer" />
+            android:key="open_termux"
+            android:title="@string/open_termux"
+            android:summary="@string/open_termux_summary" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/cat_network_diag">
+
+        <SwitchPreferenceCompat
+            app:key="use_vpn_network"
+            app:title="@string/use_vpn_network"
+            app:summary="@string/use_vpn_network_summary" />
+
+        <Preference
+            android:key="export_diagnostics"
+            android:title="@string/export_diagnostics"
+            app:summary="@string/export_diagnostics_summary" />
 
     </PreferenceCategory>
 

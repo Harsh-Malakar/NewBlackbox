@@ -38,6 +38,20 @@ public class NativeCore {
     
     public static native boolean disableResourceLoading();
 
+    public static native void setMemorySupport(boolean ggEnabled);
+
+    public static native void setHideRoot(boolean hideRoot);
+
+    public static native void setPreloadSoPath(String path);
+
+    public static native void setProcPidMapDir(String dir);
+
+    public static native void setSpoofEnabled(boolean enabled);
+
+    public static native void setSpoofProperty(String key, String value);
+
+    public static native void clearSpoofProperties();
+
 
     @Keep
     public static int getCallingUid(int origCallingUid) {
@@ -64,33 +78,33 @@ public class NativeCore {
                 
                 
                 try {
+                    StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
+                    for (StackTraceElement element : stackTrace) {
+                        String className = element.getClassName();
+                        String methodName = element.getMethodName();
+                        // AttributionSource.enforceCallingUid() compares Binder.getCallingUid() against
+                        // AttributionSourceState.uid (host UID across sandbox processes).
+                        if ("android.content.AttributionSource".equals(className) ||
+                            "android.content.ContentProviderNative".equals(className)) {
+                            return origCallingUid;
+                        }
+                        if ((className.contains("Settings") || className.contains("FeatureFlag")) &&
+                            (methodName.contains("getString") || methodName.contains("getInt") ||
+                             methodName.contains("getLong") || methodName.contains("getFloat"))) {
+                            return Process.SYSTEM_UID;
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Error analyzing stack trace for UID resolution: " + e.getMessage());
+                }
+
+                try {
                     int callingBUid = BlackBoxCore.getCallingBUid();
                     if (callingBUid > 0 && callingBUid < Process.LAST_APPLICATION_UID) {
                         return callingBUid;
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "Error getting calling BUid: " + e.getMessage());
-                }
-                
-                
-                try {
-                    StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-                    for (StackTraceElement element : stackTrace) {
-                        String className = element.getClassName();
-                        String methodName = element.getMethodName();
-                        
-                        
-                        if ((className.contains("Settings") || className.contains("FeatureFlag")) &&
-                            (methodName.contains("getString") || methodName.contains("getInt") || 
-                             methodName.contains("getLong") || methodName.contains("getFloat"))) {
-                            
-                            Log.d(TAG, "System settings access detected, using system UID to prevent mismatch");
-                            
-                            return Process.SYSTEM_UID; 
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "Error analyzing stack trace for UID resolution: " + e.getMessage());
                 }
                 
                 

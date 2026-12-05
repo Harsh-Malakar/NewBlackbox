@@ -54,16 +54,7 @@ public class ActivityCompat {
                 try {
                     String label = TaskDescriptionCompat.getTaskDescriptionLabel(
                             BlackBoxCore.getUserId(), applicationInfo.loadLabel(pm));
-
-                    Bitmap icon = null;
-                    Drawable drawable = getActivityIcon(activity);
-                    if (drawable != null) {
-                        ActivityManager am = (ActivityManager) baseContext.getSystemService(Context.ACTIVITY_SERVICE);
-                        int iconSize = am.getLauncherLargeIconSize();
-                        icon = DrawableUtils.drawableToBitmap(drawable, iconSize, iconSize);
-                    }
-
-                    activity.setTaskDescription(new ActivityManager.TaskDescription(label, icon));
+                    activity.setTaskDescription(new ActivityManager.TaskDescription(label, (Bitmap) null));
                 } catch (Throwable e) {
                     e.printStackTrace();
                 }

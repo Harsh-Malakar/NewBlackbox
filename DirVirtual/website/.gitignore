@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vite/
+*.local
+
+# APKs are local build artifacts (copied from app/build/outputs). Rebuild them
+# and update src/data/site.js if you plan to publish this site.
+public/downloads/*.apk

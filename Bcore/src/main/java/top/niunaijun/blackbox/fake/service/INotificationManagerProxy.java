@@ -69,7 +69,7 @@ public class INotificationManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             List<NotificationChannel> notificationChannels = BNotificationManager.get().getNotificationChannels(BActivityThread.getAppPackageName());
-            return ParceledListSliceCompat.create(notificationChannels);
+            return ParceledListSliceCompat.create(method, notificationChannels);
         }
     }
 
@@ -124,6 +124,8 @@ public class INotificationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args == null || args.length < 2 || args[1] == null)
+                return 0;
             List<?> list = BRParceledListSlice.get(args[1]).getList();
             if (list == null)
                 return 0;
@@ -150,7 +152,11 @@ public class INotificationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args == null || args.length < 2 || args[1] == null)
+                return 0;
             List<?> list = BRParceledListSlice.get(args[1]).getList();
+            if (list == null)
+                return 0;
             for (Object o : list) {
                 BNotificationManager.get().createNotificationChannelGroup((NotificationChannelGroup) o);
             }
@@ -174,7 +180,7 @@ public class INotificationManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             List<NotificationChannelGroup> notificationChannelGroups = BNotificationManager.get().getNotificationChannelGroups(BActivityThread.getAppPackageName());
-            return ParceledListSliceCompat.create(notificationChannelGroups);
+            return ParceledListSliceCompat.create(method, notificationChannelGroups);
         }
     }
 }

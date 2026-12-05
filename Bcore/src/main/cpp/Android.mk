@@ -17,32 +17,23 @@ LOCAL_SRC_FILES := xdl/xdl.c \
 LOCAL_C_INCLUDES := $(LOCAL_PATH)
 include $(BUILD_STATIC_LIBRARY)
 
-
 include $(CLEAR_VARS)
-# Collect all source files in the current directory
-SRC1 := $(wildcard $(LOCAL_PATH)/*.cpp) $(wildcard $(LOCAL_PATH)/*.c)
-# Collect all source files in Utils/
-SRC2 := $(wildcard $(LOCAL_PATH)/Utils/*.cpp) $(wildcard $(LOCAL_PATH)/Utils/*.c)
-# Collect all source files in Hook/
-SRC3 := $(wildcard $(LOCAL_PATH)/Hook/*.cpp) $(wildcard $(LOCAL_PATH)/Hook/*.c)
-# Collect all source files in JniHook/
-SRC4 := $(wildcard $(LOCAL_PATH)/JniHook/*.cpp) $(wildcard $(LOCAL_PATH)/JniHook/*.c)
-
 LOCAL_MODULE := blackbox
 LOCAL_SRC_FILES := BoxCore.cpp \
-hidden_api.cpp \
-IO.cpp \
-Utils/elf_util.cpp \
-Hook/DexFileHook.cpp \
-Hook/FileSystemHook.cpp \
-Utils/VirtualSpoof.cpp \
-Utils/HexDump.cpp \
-Utils/AntiDetection.cpp \
-Hook/VMClassLoaderHook.cpp \
-Hook/UnixFileSystemHook.cpp \
-Hook/BinderHook.cpp \
-Hook/BaseHook.cpp \
-JniHook/JniHook.cpp
+    hidden_api.cpp \
+    IO.cpp \
+    Utils/elf_util.cpp \
+    Utils/NativeIOEngine.cpp \
+    Hook/DexFileHook.cpp \
+    Hook/FileSystemHook.cpp \
+    Utils/VirtualSpoof.cpp \
+    Utils/HexDump.cpp \
+    Utils/AntiDetection.cpp \
+    Hook/VMClassLoaderHook.cpp \
+    Hook/UnixFileSystemHook.cpp \
+    Hook/BinderHook.cpp \
+    Hook/BaseHook.cpp \
+    JniHook/JniHook.cpp
 
 LOCAL_C_INCLUDES += $(LOCAL_PATH)
 LOCAL_CFLAGS += -Wno-error=format-security -fvisibility=hidden -ffunction-sections -fdata-sections -w -std=c++17
@@ -53,4 +44,19 @@ LOCAL_ARM_MODE := arm
 LOCAL_CPP_FEATURES := exceptions
 LOCAL_STATIC_LIBRARIES := libdobby xdl
 LOCAL_LDLIBS := -llog -landroid -lz
+include $(BUILD_SHARED_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := bcore_preload
+LOCAL_SRC_FILES := Utils/NativeIOEngine.cpp \
+    Preload/bcore_preload.cpp
+
+LOCAL_C_INCLUDES += $(LOCAL_PATH)
+LOCAL_CFLAGS += -Wno-error=format-security -fvisibility=hidden -ffunction-sections -fdata-sections -w -std=c++17
+LOCAL_CPPFLAGS += -Wno-error=format-security -fvisibility=hidden -ffunction-sections -fdata-sections -w -Werror -std=c++17
+LOCAL_LDFLAGS += -Wl,--gc-sections,--strip-all,-z,max-page-size=16384
+LOCAL_ARM_MODE := arm
+
+LOCAL_STATIC_LIBRARIES := libdobby xdl
+LOCAL_LDLIBS := -llog
 include $(BUILD_SHARED_LIBRARY)

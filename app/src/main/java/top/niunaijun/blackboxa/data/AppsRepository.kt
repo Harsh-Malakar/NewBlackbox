@@ -12,6 +12,7 @@ import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.bean.InstalledAppBean
+import top.niunaijun.blackboxa.biz.cache.AppVisibilityPrefs
 import top.niunaijun.blackboxa.util.MemoryManager
 import top.niunaijun.blackboxa.util.getString
 
@@ -246,6 +247,8 @@ class AppsRepository {
                         applicationList
                     }
 
+            val showHiddenApps = AppVisibilityPrefs.isShowHiddenApps(userId)
+
             
             sortedApplicationList.forEachIndexed { index, applicationInfo ->
                 try {
@@ -275,6 +278,21 @@ class AppsRepository {
                         return@forEachIndexed
                     }
 
+                    val hasLaunchActivity = try {
+                        BlackBoxCore.getBPackageManager()
+                                .getLaunchIntentForPackage(applicationInfo.packageName, userId) != null
+                    } catch (_: Exception) {
+                        true
+                    }
+                    val isHidden = AppVisibilityPrefs.isAppHidden(
+                            userId,
+                            applicationInfo.packageName,
+                            hasLaunchActivity
+                    )
+                    if (isHidden && !showHiddenApps) {
+                        return@forEachIndexed
+                    }
+
                     val info =
                             AppInfo(
                                     safeLoadAppLabel(applicationInfo),
@@ -283,7 +301,9 @@ class AppsRepository {
                                     ), 
                                     applicationInfo.packageName,
                                     applicationInfo.sourceDir ?: "",
-                                    false
+                                    false,
+                                    isHidden = isHidden,
+                                    hasLaunchActivity = hasLaunchActivity
                             )
 
                     appInfoList.add(info)

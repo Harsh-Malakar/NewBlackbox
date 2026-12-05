@@ -64,9 +64,15 @@ public class BProcessManagerService implements ISystemService {
                     if (app.initLock != null) {
                         app.initLock.block();
                     }
-                    if (app.bActivityThread != null) {
+                    if (app.bActivityThread != null &&
+                            app.bActivityThread.asBinder().isBinderAlive() &&
+                            app.bActivityThread.asBinder().pingBinder()) {
                         return app;
                     }
+                    // Stale process died before binderDied cleanup ran; remove before allocating fresh slot.
+                    bProcess.remove(processName);
+                    mPidsSelfLocked.remove(app);
+                    removeProc(app);
                 }
                 bpid = getUsingBPidL();
                 Slog.d(TAG, "init bUid = " + buid + ", bPid = " + bpid);
@@ -94,6 +100,7 @@ public class BProcessManagerService implements ISystemService {
                 app = null;
             } else {
                 app.pid = getPid(BlackBoxCore.getContext(), ProxyManifest.getProcessName(app.bpid));
+                writeProcPidMap(app);
             }
         }
         return app;
@@ -103,9 +110,19 @@ public class BProcessManagerService implements ISystemService {
         ActivityManager manager = (ActivityManager) BlackBoxCore.getContext().getSystemService(Context.ACTIVITY_SERVICE);
         List<ActivityManager.RunningAppProcessInfo> runningAppProcesses = manager.getRunningAppProcesses();
         Set<Integer> usingPs = new HashSet<>();
-        for (ActivityManager.RunningAppProcessInfo runningAppProcess : runningAppProcesses) {
-            int i = parseBPid(runningAppProcess.processName);
-            usingPs.add(i);
+        if (runningAppProcesses != null) {
+            for (ActivityManager.RunningAppProcessInfo runningAppProcess : runningAppProcesses) {
+                int i = parseBPid(runningAppProcess.processName);
+                if (i >= 0) {
+                    usingPs.add(i);
+                }
+            }
+        }
+        for (ProcessRecord tracked : mPidsSelfLocked) {
+            if (tracked != null && tracked.bpid >= 0 &&
+                    (tracked.bActivityThread == null || tracked.bActivityThread.asBinder().isBinderAlive())) {
+                usingPs.add(tracked.bpid);
+            }
         }
         for (int i = 0; i < ProxyManifest.FREE_COUNT; i++) {
             if (usingPs.contains(i)) {
@@ -260,6 +277,18 @@ public class BProcessManagerService implements ISystemService {
         }
     }
 
+    public List<ProcessRecord> getRunningProcessesAsUser(int userId) {
+        synchronized (mPidsSelfLocked) {
+            List<ProcessRecord> result = new ArrayList<>();
+            for (ProcessRecord record : mPidsSelfLocked) {
+                if (record.userId == userId) {
+                    result.add(record);
+                }
+            }
+            return result;
+        }
+    }
+
     public int getBUidByPidOrPackageName(int pid, String packageName) {
         ProcessRecord callingProcess = findProcessByPid(pid);
         if (callingProcess == null) {
@@ -324,12 +353,33 @@ public class BProcessManagerService implements ISystemService {
         }
     }
 
+    private static void writeProcPidMap(ProcessRecord record) {
+        if (record == null || record.pid <= 0 || record.processName == null) {
+            return;
+        }
+        try {
+            File pidDir = BEnvironment.getProcPidMapDir();
+            FileUtils.mkdirs(pidDir);
+            File pidFile = new File(pidDir, String.valueOf(record.pid));
+            FileUtils.writeToFile(record.processName.getBytes(), pidFile);
+        } catch (IOException ignored) {
+        }
+    }
+
     private static void removeProc(ProcessRecord record) {
         FileUtils.deleteDir(BEnvironment.getProcDir(record.bpid));
+        if (record != null && record.pid > 0) {
+            File pidFile = new File(BEnvironment.getProcPidMapDir(), String.valueOf(record.pid));
+            if (pidFile.exists()) {
+                pidFile.delete();
+            }
+        }
     }
 
     @Override
     public void systemReady() {
         FileUtils.deleteDir(BEnvironment.getProcDir());
+        FileUtils.deleteDir(BEnvironment.getProcPidMapDir());
+        FileUtils.mkdirs(BEnvironment.getProcPidMapDir());
     }
 }

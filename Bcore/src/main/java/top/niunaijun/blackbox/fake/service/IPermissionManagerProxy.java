@@ -45,7 +45,9 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
         addMethodHook(new ValueMethodProxy("performDexOptSecondary", true));
         addMethodHook(new ValueMethodProxy("addOnPermissionsChangeListener", 0));
         addMethodHook(new ValueMethodProxy("removeOnPermissionsChangeListener", 0));
-        addMethodHook(new ValueMethodProxy("checkDeviceIdentifierAccess", false));
+        addMethodHook(new ValueMethodProxy("checkDeviceIdentifierAccess", true));
+        addMethodHook(new ValueMethodProxy("checkPermission", PackageManager.PERMISSION_GRANTED));
+        addMethodHook(new ValueMethodProxy("checkUidPermission", PackageManager.PERMISSION_GRANTED));
         addMethodHook(new PkgMethodProxy("shouldShowRequestPermissionRationale"));
         if (BuildCompat.isOreo()) {
             addMethodHook(new ValueMethodProxy("notifyDexLoad", 0));

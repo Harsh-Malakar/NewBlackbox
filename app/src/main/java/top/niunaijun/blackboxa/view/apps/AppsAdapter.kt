@@ -69,6 +69,7 @@ class AppsAdapter : RVHolderFactory() {
                 
                 
                 binding.name.text = item.name ?: "Unknown App"
+                binding.root.alpha = if (item.isHidden) 0.55f else 1.0f
                 
                 
                 if (item.isXpModule) {
@@ -157,6 +158,7 @@ class AppsAdapter : RVHolderFactory() {
                 
                 binding.icon.setImageDrawable(ColorDrawable(DEFAULT_ICON_COLOR))
                 binding.name.text = item.name ?: "Unknown App"
+                binding.root.alpha = if (item.isHidden) 0.55f else 1.0f
                 binding.cornerLabel.visibility = View.INVISIBLE
             } catch (e: Exception) {
                 Log.e(TAG, "Error in fallback ViewHolder: ${e.message}")

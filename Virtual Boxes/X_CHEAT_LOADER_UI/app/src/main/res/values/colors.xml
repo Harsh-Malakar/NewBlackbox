@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#0057FF</color>
+    <color name="primary_dark">#0046CC</color>
+    <color name="primary_light">#D0E1FF</color>
+    <color name="accent">#0057FF</color>
+    
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="bg_primary">#121212</color>
+    <color name="bg_card">#2C2C2C</color>
+    
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_secondary">#AAAAAA</color>
+    <color name="text_hint">#666666</color>
+    
+    <color name="green_live">#00FF00</color>
+    <color name="red_error">#FF3B30</color>
+
+    <color name="blue">#0057FF</color>
+    <color name="blue2">#0046CC</color>
+    <color name="glass_highlight">#40FFFFFF</color>
+    <color name="glass_surface">#20FFFFFF</color>
+    <color name="glass_border">#30FFFFFF</color>
+    <color name="transparent">#00000000</color>
+    <color name="background">#121212</color>
+    <color name="divider">#333333</color>
+    <color name="secondary_text">#888888</color>
+    <color name="secondary">#0057FF</color>
+    <color name="gold">#C9A84C</color>
+    <color name="dark_bg">#1A1A1A</color>
+    <color name="white_bg">#FFFFFF</color>
+    <color name="text_light">#AAAAAA</color>
+    <color name="text_dark">#333333</color>
+    
+    <!-- Gradient Colors for Buttons -->
+    <color name="grad_green">#00FF00</color>
+    <color name="grad_purple">#FF00FF</color>
+    <color name="grad_yellow">#FFFF00</color>
+</resources>

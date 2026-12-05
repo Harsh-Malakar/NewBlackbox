@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="gsm_carrier_entries">
+        <item>Auto (T-Mobile US)</item>
+        <item>T-Mobile US (310260)</item>
+        <item>AT&amp;T US (310410)</item>
+        <item>Vodafone UK (23415)</item>
+        <item>Jio 4G India (405840)</item>
+        <item>Airtel India (40445)</item>
+        <item>China Mobile (46000)</item>
+    </string-array>
+
+    <string-array name="gsm_carrier_values">
+        <item>auto</item>
+        <item>tmobile_us</item>
+        <item>att_us</item>
+        <item>vodafone_uk</item>
+        <item>jio_in</item>
+        <item>airtel_in</item>
+        <item>cmcc_cn</item>
+    </string-array>
+</resources>

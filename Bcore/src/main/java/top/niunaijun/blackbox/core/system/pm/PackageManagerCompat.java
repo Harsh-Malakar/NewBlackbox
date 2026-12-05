@@ -31,6 +31,7 @@ import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.entity.pm.InstallOption;
 import top.niunaijun.blackbox.utils.ArrayUtils;
 import top.niunaijun.blackbox.utils.FileUtils;
+import top.niunaijun.blackbox.utils.SplitApkInstaller;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
@@ -304,6 +305,11 @@ public class PackageManagerCompat {
         ai.processName = BPackageManagerService.fixProcessName(p.packageName, ai.packageName);
         ai.publicSourceDir = sourceDir;
         ai.sourceDir = sourceDir;
+        if (!p.installOption.isFlag(InstallOption.FLAG_SYSTEM)) {
+            String[] splitPaths = SplitApkInstaller.getInstalledSplitPaths(ai.packageName);
+            ai.splitSourceDirs = splitPaths;
+            ai.splitPublicSourceDirs = splitPaths;
+        }
         ai.uid = p.mExtras.appId;
 
 
@@ -347,6 +353,13 @@ public class PackageManagerCompat {
         String APACHE_LEGACY_JAR = "/system/framework/org.apache.http.legacy.boot.jar";
         String APACHE_LEGACY_JAR_Q = "/system/framework/org.apache.http.legacy.jar";
         Set<String> sharedLibraryFileList = new HashSet<>();
+        if (info.sharedLibraryFiles != null) {
+            for (String lib : info.sharedLibraryFiles) {
+                if (lib != null) {
+                    sharedLibraryFileList.add(lib);
+                }
+            }
+        }
         if (BuildCompat.isQ()) {
             if (!FileUtils.isExist(APACHE_LEGACY_JAR_Q)) {
                 sharedLibraryFileList.add(APACHE_LEGACY_JAR);
@@ -357,10 +370,6 @@ public class PackageManagerCompat {
             sharedLibraryFileList.add(APACHE_LEGACY_JAR);
         }
 
-
-
-
-
         info.sharedLibraryFiles = sharedLibraryFileList.toArray(new String[]{});
     }
 
@@ -369,6 +378,17 @@ public class PackageManagerCompat {
         if (ps != null) {
             AssetManager assets = BRAssetManager.get()._new();
             BRAssetManager.get(assets).addAssetPath(ps.pkg.baseCodePath);
+            String[] splits = ps.pkg.applicationInfo != null ? ps.pkg.applicationInfo.splitSourceDirs : null;
+            if (splits == null && ps.pkg.installOption != null && !ps.pkg.installOption.isFlag(InstallOption.FLAG_SYSTEM)) {
+                splits = SplitApkInstaller.getInstalledSplitPaths(appInfo.packageName);
+            }
+            if (splits != null) {
+                for (String split : splits) {
+                    if (split != null) {
+                        BRAssetManager.get(assets).addAssetPath(split);
+                    }
+                }
+            }
             Resources hostRes = context.getResources();
             return new Resources(assets, hostRes.getDisplayMetrics(), hostRes.getConfiguration());
         }

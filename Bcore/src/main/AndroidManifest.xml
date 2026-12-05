@@ -531,6 +531,11 @@
             android:excludeFromRecents="true"
             android:theme="@style/LauncherTheme" />
 
+        <activity
+            android:name="top.niunaijun.blackbox.proxy.SandboxBrowserActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <service
             android:name="top.niunaijun.blackbox.proxy.ProxyVpnService"
             android:enabled="true"

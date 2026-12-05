@@ -1,7 +1,3 @@
-
-
-
-
 #include "BoxCore.h"
 #include "Log.h"
 #include "IO.h"
@@ -14,6 +10,8 @@
 #include <Hook/DexFileHook.h>
 #include <Hook/RuntimeHook.h>
 #include "Utils/HexDump.h"
+#include "Utils/NativeIOEngine.h"
+#include "Utils/VirtualSpoof.h"
 #include "hidden_api.h"
 
 struct {
@@ -102,15 +100,71 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
 
 void addIORule(JNIEnv *env, jclass clazz, jstring target_path,
                jstring relocate_path) {
-    ALOGD("set addIORule");
-    IO::addRule(env->GetStringUTFChars(target_path, JNI_FALSE),
-                env->GetStringUTFChars(relocate_path, JNI_FALSE));
+    if (!target_path || !relocate_path) return;
+    const char *targetChars = env->GetStringUTFChars(target_path, nullptr);
+    const char *relocateChars = env->GetStringUTFChars(relocate_path, nullptr);
+    if (targetChars && relocateChars) {
+        IO::addRule(targetChars, relocateChars);
+    }
+    if (targetChars) env->ReleaseStringUTFChars(target_path, targetChars);
+    if (relocateChars) env->ReleaseStringUTFChars(relocate_path, relocateChars);
 }
 
 void enableIO(JNIEnv *env, jclass clazz) {
     ALOGD("set enableIO");
     IO::init(env);
     nativeHook(env);
+}
+
+void setMemorySupport(JNIEnv *env, jclass clazz, jboolean ggEnabled) {
+    NativeIOEngine::setGameGuardianSupport(ggEnabled == JNI_TRUE);
+}
+
+void setHideRoot(JNIEnv *env, jclass clazz, jboolean hideRoot) {
+    NativeIOEngine::setHideRoot(hideRoot == JNI_TRUE);
+}
+
+void setPreloadSoPath(JNIEnv *env, jclass clazz, jstring path) {
+    if (!path) {
+        NativeIOEngine::setPreloadSoPath("");
+        return;
+    }
+    const char *chars = env->GetStringUTFChars(path, nullptr);
+    if (chars) {
+        NativeIOEngine::setPreloadSoPath(chars);
+        env->ReleaseStringUTFChars(path, chars);
+    }
+}
+
+void setProcPidMapDir(JNIEnv *env, jclass clazz, jstring dir) {
+    if (!dir) {
+        NativeIOEngine::setProcPidMapDir("");
+        return;
+    }
+    const char *chars = env->GetStringUTFChars(dir, nullptr);
+    if (chars) {
+        NativeIOEngine::setProcPidMapDir(chars);
+        env->ReleaseStringUTFChars(dir, chars);
+    }
+}
+
+void setSpoofEnabled(JNIEnv *env, jclass clazz, jboolean enabled) {
+    VirtualSpoof::setEnabled(enabled == JNI_TRUE);
+}
+
+void setSpoofProperty(JNIEnv *env, jclass clazz, jstring key, jstring value) {
+    if (!key || !value) return;
+    const char *k = env->GetStringUTFChars(key, nullptr);
+    const char *v = env->GetStringUTFChars(value, nullptr);
+    if (k && v) {
+        VirtualSpoof::setProperty(k, v);
+    }
+    if (k) env->ReleaseStringUTFChars(key, k);
+    if (v) env->ReleaseStringUTFChars(value, v);
+}
+
+void clearSpoofProperties(JNIEnv *env, jclass clazz) {
+    VirtualSpoof::clearProperties();
 }
 
 bool disableHiddenApi(JNIEnv *env, jclass clazz) {
@@ -138,6 +192,13 @@ static JNINativeMethod gMethods[] = {
         {"addIORule",  "(Ljava/lang/String;Ljava/lang/String;)V", (void *) addIORule},
         {"enableIO",   "()V",                                     (void *) enableIO},
         {"init",       "(I)V",                                    (void *) init},
+        {"setMemorySupport", "(Z)V",                              (void *) setMemorySupport},
+        {"setHideRoot", "(Z)V",                                   (void *) setHideRoot},
+        {"setPreloadSoPath", "(Ljava/lang/String;)V",             (void *) setPreloadSoPath},
+        {"setProcPidMapDir", "(Ljava/lang/String;)V",             (void *) setProcPidMapDir},
+        {"setSpoofEnabled", "(Z)V",                               (void *) setSpoofEnabled},
+        {"setSpoofProperty", "(Ljava/lang/String;Ljava/lang/String;)V", (void *) setSpoofProperty},
+        {"clearSpoofProperties", "()V",                           (void *) clearSpoofProperties},
 };
 
 int registerNativeMethods(JNIEnv *env, const char *className,

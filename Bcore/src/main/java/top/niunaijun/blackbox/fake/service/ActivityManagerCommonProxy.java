@@ -13,6 +13,8 @@ import java.lang.reflect.Method;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.core.env.AppSystemEnv;
+import top.niunaijun.blackbox.core.env.BoxRuntimeConfig;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
 import top.niunaijun.blackbox.fake.provider.FileProviderHandler;
@@ -92,6 +94,29 @@ public class ActivityManagerCommonProxy {
                         BActivityThread.getUserId());
                 if (resolveInfo == null) {
                     intent.setPackage(origPackage);
+                    // Handle OAuth / CustomTabs / web login URLs inside an isolated in-sandbox WebView
+                    if (isWebOrOAuthIntent(intent)) {
+                        Intent browserIntent = new Intent(intent);
+                        browserIntent.setPackage(null);
+                        browserIntent.setComponent(new ComponentName(
+                                BlackBoxCore.getHostPkg(),
+                                "top.niunaijun.blackbox.proxy.SandboxBrowserActivity"));
+                        browserIntent.putExtra(
+                                top.niunaijun.blackbox.proxy.SandboxBrowserActivity.EXTRA_URL,
+                                intent.getDataString());
+                        browserIntent.putExtra(
+                                top.niunaijun.blackbox.proxy.SandboxBrowserActivity.EXTRA_USER_ID,
+                                BActivityThread.getUserId());
+                        browserIntent.putExtra(
+                                top.niunaijun.blackbox.proxy.SandboxBrowserActivity.EXTRA_CALLING_PKG,
+                                BActivityThread.getAppPackageName());
+                        setIntentInArgs(args, browserIntent);
+                        return method.invoke(who, args);
+                    }
+                    if (BoxRuntimeConfig.get().isStrictIsolation() && !isAllowedSystemPicker(intent)) {
+                        Slog.w(TAG, "Strict isolation blocked external startActivity: " + intent);
+                        return 0;
+                    }
                     return method.invoke(who, args);
                 }
             }
@@ -108,6 +133,50 @@ public class ActivityManagerCommonProxy {
                     StartActivityCompat.getFlags(args),
                     StartActivityCompat.getOptions(args));
             return 0;
+        }
+
+        private boolean isWebOrOAuthIntent(Intent intent) {
+            if (intent == null) return false;
+            String action = intent.getAction();
+            String scheme = intent.getScheme();
+            if (Intent.ACTION_VIEW.equals(action) && scheme != null) {
+                return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+            }
+            return intent.hasExtra("android.support.customtabs.extra.SESSION") && intent.getData() != null;
+        }
+
+        private void setIntentInArgs(Object[] args, Intent replacement) {
+            int index = BuildCompat.isR() ? 3 : 2;
+            if (index < args.length && args[index] instanceof Intent) {
+                args[index] = replacement;
+                return;
+            }
+            for (int i = 0; i < args.length; i++) {
+                if (args[i] instanceof Intent) {
+                    args[i] = replacement;
+                    return;
+                }
+            }
+        }
+
+        private boolean isAllowedSystemPicker(Intent intent) {
+            if (intent == null) return false;
+            String action = intent.getAction();
+            if (Intent.ACTION_GET_CONTENT.equals(action)
+                    || Intent.ACTION_OPEN_DOCUMENT.equals(action)
+                    || Intent.ACTION_CREATE_DOCUMENT.equals(action)
+                    || Intent.ACTION_OPEN_DOCUMENT_TREE.equals(action)) {
+                return true;
+            }
+            if (intent.getComponent() != null) {
+                if (BlackBoxCore.getHostPkg().equals(intent.getComponent().getPackageName())) {
+                    return true;
+                }
+                if (AppSystemEnv.isOpenPackage(intent.getComponent())) {
+                    return true;
+                }
+            }
+            return intent.getPackage() != null && AppSystemEnv.isOpenPackage(intent.getPackage());
         }
 
         private Intent getIntent(Object[] args) {
@@ -215,6 +284,28 @@ public class ActivityManagerCommonProxy {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             return BlackBoxCore.getBActivityManager().getCallingActivity((IBinder) args[0], BActivityThread.getUserId());
+        }
+    }
+
+    @ProxyMethod("getLaunchedFromPackage")
+    public static class getLaunchedFromPackage extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args != null && args.length > 0 && args[0] instanceof IBinder) {
+                String caller = BlackBoxCore.getBActivityManager().getCallingPackage((IBinder) args[0], BActivityThread.getUserId());
+                if (caller != null && !caller.isEmpty()) {
+                    return caller;
+                }
+            }
+            return BActivityThread.getAppPackageName();
+        }
+    }
+
+    @ProxyMethod("getLaunchedFromUid")
+    public static class getLaunchedFromUid extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return BActivityThread.getBUid();
         }
     }
 }

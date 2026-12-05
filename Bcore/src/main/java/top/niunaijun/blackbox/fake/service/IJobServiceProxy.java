@@ -97,24 +97,26 @@ public class IJobServiceProxy extends BinderInvocationStub {
         
         private Object handleNonJobInfoSchedule(Object who, Method method, Object[] args) throws Throwable {
             try {
-                
-                if (args[0] instanceof String) {
-                    String workId = (String) args[0];
-                    Slog.d(TAG, "Schedule: Handling WorkManager string ID: " + workId);
-                    
-                    
-                    JobInfo minimalJobInfo = createMinimalJobInfo(workId);
-                    if (minimalJobInfo != null) {
-                        args[0] = minimalJobInfo;
-                        return method.invoke(who, args);
+                boolean replacedJobInfo = false;
+                String virtualPkg = BActivityThread.getAppPackageName();
+                for (int i = 0; i < args.length; i++) {
+                    if (args[i] instanceof JobInfo) {
+                        JobInfo proxyJobInfo = BlackBoxCore.getBJobManager().schedule((JobInfo) args[i]);
+                        if (proxyJobInfo != null) {
+                            args[i] = proxyJobInfo;
+                            replacedJobInfo = true;
+                        }
+                    } else if (args[i] instanceof String && args[i].equals(virtualPkg)) {
+                        args[i] = BlackBoxCore.getHostPkg();
                     }
                 }
-                
-                
+                if (!replacedJobInfo) {
+                    return 0;
+                }
                 return method.invoke(who, args);
             } catch (Exception e) {
                 Slog.w(TAG, "Schedule: Failed to handle non-JobInfo schedule", e);
-                return 0; 
+                return 0;
             }
         }
         
@@ -273,24 +275,26 @@ public class IJobServiceProxy extends BinderInvocationStub {
         
         private Object handleNonJobInfoEnqueue(Object who, Method method, Object[] args) throws Throwable {
             try {
-                
-                if (args[0] instanceof String) {
-                    String workId = (String) args[0];
-                    Slog.d(TAG, "Enqueue: Handling WorkManager string ID: " + workId);
-                    
-                    
-                    JobInfo minimalJobInfo = createMinimalJobInfo(workId);
-                    if (minimalJobInfo != null) {
-                        args[0] = minimalJobInfo;
-                        return method.invoke(who, args);
+                boolean replacedJobInfo = false;
+                String virtualPkg = BActivityThread.getAppPackageName();
+                for (int i = 0; i < args.length; i++) {
+                    if (args[i] instanceof JobInfo) {
+                        JobInfo proxyJobInfo = BlackBoxCore.getBJobManager().schedule((JobInfo) args[i]);
+                        if (proxyJobInfo != null) {
+                            args[i] = proxyJobInfo;
+                            replacedJobInfo = true;
+                        }
+                    } else if (args[i] instanceof String && args[i].equals(virtualPkg)) {
+                        args[i] = BlackBoxCore.getHostPkg();
                     }
                 }
-                
-                
+                if (!replacedJobInfo) {
+                    return 0;
+                }
                 return method.invoke(who, args);
             } catch (Exception e) {
                 Slog.w(TAG, "Enqueue: Failed to handle non-JobInfo enqueue", e);
-                return 0; 
+                return 0;
             }
         }
         

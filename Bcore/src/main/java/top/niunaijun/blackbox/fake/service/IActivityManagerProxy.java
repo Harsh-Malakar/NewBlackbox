@@ -31,6 +31,8 @@ import black.android.util.BRSingleton;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
+import top.niunaijun.blackbox.core.env.BoxRuntimeConfig;
+import top.niunaijun.blackbox.fake.service.context.providers.VirtualProviderMask;
 import top.niunaijun.blackbox.entity.AppConfig;
 import top.niunaijun.blackbox.entity.am.RunningAppProcessInfo;
 import top.niunaijun.blackbox.entity.am.RunningServiceInfo;
@@ -116,7 +118,8 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             } else if (methodName.startsWith("get") || methodName.startsWith("query")) {
                 return null; 
             } else if (methodName.startsWith("start") || methodName.startsWith("bind")) {
-                return false; 
+                Class<?> ret = method.getReturnType();
+                return (ret == int.class || ret == Integer.class) ? 0 : false; 
             } else if (methodName.startsWith("stop") || methodName.startsWith("unbind")) {
                 return true; 
             } else {
@@ -145,30 +148,27 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[1] = BlackBoxCore.getHostPkg();
                 }
 
-                if (auth.equals("settings")
-                        || auth.equals("media")
-                        || auth.equals("telephony")
-                        || ((String) auth).contains("com.google.android.gms")
-                        || ((String) auth).contains("com.android.vending")
-                        || ((String) auth).contains("com.google.android.gsf")
-                        || auth.equals("com.google.android.gms.chimera")
-                        || auth.equals("com.huawei.android.launcher.settings")
-                        || auth.equals("com.hihonor.android.launcher.settings")) {
-                    content = method.invoke(who, args);
-                    ContentProviderDelegate.update(content, (String) auth);
-                    return content;
-                } else {
-                    
-
-                    ProviderInfo providerInfo = BlackBoxCore.getBPackageManager()
-                            .resolveContentProvider(
-                                    (String) auth, GET_META_DATA, BActivityThread.getUserId());
-                    if (providerInfo == null) {
-                        
-                        return null;
+                if (VirtualProviderMask.isMaskedAuthority((String) auth)) {
+                    try {
+                        content = method.invoke(who, args);
+                    } catch (Throwable ignored) {
+                        content = null;
                     }
+                    if (content == null) {
+                        // Borrow a valid system ContentProviderHolder structure via settings and mask it
+                        args[authIndex] = "settings";
+                        content = method.invoke(who, args);
+                    }
+                    if (content != null) {
+                        ContentProviderDelegate.update(content, (String) auth);
+                    }
+                    return content;
+                }
 
-                    
+                ProviderInfo providerInfo = BlackBoxCore.getBPackageManager()
+                        .resolveContentProvider(
+                                (String) auth, GET_META_DATA, BActivityThread.getUserId());
+                if (providerInfo != null) {
                     IBinder providerBinder = null;
                     if (BActivityThread.getAppPid() != -1) {
                         AppConfig appConfig = BlackBoxCore.getBActivityManager()
@@ -195,9 +195,26 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                                             .wrapper(
                                                     BRContentProviderNative.get().asInterface(providerBinder),
                                                     providerInfo.packageName));
+                    return content;
                 }
 
-                return content;
+                boolean isSystemAuthority = auth.equals("settings")
+                        || auth.equals("media")
+                        || auth.equals("telephony")
+                        || auth.equals("com.huawei.android.launcher.settings")
+                        || auth.equals("com.hihonor.android.launcher.settings");
+                boolean isHostGmsFallback = !BoxRuntimeConfig.get().isStrictIsolation()
+                        && (((String) auth).contains("com.google.android.gms")
+                            || ((String) auth).contains("com.android.vending")
+                            || ((String) auth).contains("com.google.android.gsf"));
+                if (isSystemAuthority || isHostGmsFallback) {
+                    content = method.invoke(who, args);
+                    if (content != null) {
+                        ContentProviderDelegate.update(content, (String) auth);
+                    }
+                    return content;
+                }
+                return null;
             }
             return method.invoke(who, args);
         }
@@ -224,6 +241,10 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             String resolvedType = (String) args[2];
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, BActivityThread.getUserId());
             if (resolveInfo == null) {
+                if (BoxRuntimeConfig.get().isStrictIsolation() &&
+                        !AppSystemEnv.isOpenPackage(intent != null ? intent.getComponent() : null)) {
+                    return null;
+                }
                 return method.invoke(who, args);
             }
 
@@ -389,6 +410,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[2] = proxyIntent;
                     return method.invoke(who, args);
                 }
+            }
+            if (BoxRuntimeConfig.get().isStrictIsolation() &&
+                    !AppSystemEnv.isOpenPackage(intent.getComponent()) &&
+                    !AppSystemEnv.isOpenPackage(intent.getPackage())) {
+                Class<?> ret = method.getReturnType();
+                return (ret == int.class || ret == Integer.class) ? 0 : false;
             }
             return method.invoke(who, args);
         } catch (Exception e) {
@@ -589,7 +616,24 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[i] = null;
                 }
             }
-            return method.invoke(who, args);
+            if (args.length > 0 && args[args.length - 1] instanceof Integer) {
+                int targetUserId = (Integer) args[args.length - 1];
+                if (targetUserId < 0 || targetUserId != BlackBoxCore.getHostUserId()) {
+                    args[args.length - 1] = BlackBoxCore.getHostUserId();
+                }
+            }
+            try {
+                return method.invoke(who, args);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                if (e.getTargetException() instanceof SecurityException) {
+                    Slog.w(TAG, "BroadcastIntent SecurityException suppressed: " + e.getTargetException().getMessage());
+                    return 0;
+                }
+                throw e.getTargetException();
+            } catch (SecurityException e) {
+                Slog.w(TAG, "BroadcastIntent SecurityException suppressed: " + e.getMessage());
+                return 0;
+            }
         }
 
         int getIntentIndex(Object[] args) {
@@ -760,7 +804,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public static class getHistoricalProcessExitReasons extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return ParceledListSliceCompat.create(new ArrayList<>());
+            return ParceledListSliceCompat.create(method, new ArrayList<>());
         }
     }
 
@@ -778,26 +822,46 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             MethodParameterUtils.replaceLastUid(args);
-            String permission = (String) args[0];
-            if (permission.equals(Manifest.permission.ACCOUNT_MANAGER)
-                    || permission.equals(Manifest.permission.SEND_SMS)) {
+            String permission = args.length > 0 && args[0] instanceof String ? (String) args[0] : null;
+            if (isVirtualizedPermission(permission)) {
                 return PackageManager.PERMISSION_GRANTED;
             }
-            
-            
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "ActivityManager checkPermission: Granting audio permission: " + permission);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "ActivityManager checkPermission: Granting storage/media permission: " + permission);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            
             return method.invoke(who, args);
         }
+    }
+
+    private static boolean isVirtualizedPermission(String permission) {
+        if (permission == null) return false;
+        if (permission.equals(Manifest.permission.ACCOUNT_MANAGER)
+                || permission.equals(Manifest.permission.SEND_SMS)
+                || isAudioPermission(permission)
+                || isStorageOrMediaPermission(permission)) {
+            return true;
+        }
+        return permission.equals(Manifest.permission.READ_PHONE_STATE)
+                || permission.equals("android.permission.READ_PHONE_NUMBERS")
+                || permission.equals("android.permission.READ_PRIVILEGED_PHONE_STATE")
+                || permission.equals(Manifest.permission.CALL_PHONE)
+                || permission.equals(Manifest.permission.READ_CALL_LOG)
+                || permission.equals(Manifest.permission.WRITE_CALL_LOG)
+                || permission.equals(Manifest.permission.READ_CONTACTS)
+                || permission.equals(Manifest.permission.WRITE_CONTACTS)
+                || permission.equals(Manifest.permission.GET_ACCOUNTS)
+                || permission.equals(Manifest.permission.CAMERA)
+                || permission.equals(Manifest.permission.ACCESS_FINE_LOCATION)
+                || permission.equals(Manifest.permission.ACCESS_COARSE_LOCATION)
+                || permission.equals("android.permission.ACCESS_BACKGROUND_LOCATION")
+                || permission.equals(Manifest.permission.READ_SMS)
+                || permission.equals(Manifest.permission.RECEIVE_SMS)
+                || permission.equals(Manifest.permission.READ_CALENDAR)
+                || permission.equals(Manifest.permission.WRITE_CALENDAR)
+                || permission.equals("android.permission.POST_NOTIFICATIONS")
+                || permission.equals("android.permission.BLUETOOTH_SCAN")
+                || permission.equals("android.permission.BLUETOOTH_CONNECT")
+                || permission.equals("android.permission.NEARBY_WIFI_DEVICES")
+                || permission.equals("android.permission.MANAGE_EXTERNAL_STORAGE")
+                || permission.equals("android.permission.SYSTEM_ALERT_WINDOW")
+                || permission.equals("android.permission.QUERY_ALL_PACKAGES");
     }
 
     

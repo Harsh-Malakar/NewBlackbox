@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout 
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_height="match_parent"
+    android:layout_width="match_parent"
+    android:background="#0C0C0E" 
+    android:orientation="vertical">
+
+    <ScrollView
+        android:layout_height="match_parent"
+        android:layout_width="match_parent"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_height="wrap_content"
+            android:layout_width="match_parent"
+            android:orientation="vertical"
+            android:padding="20dp"
+            android:gravity="center_horizontal">
+
+            <!-- Top Logo/Icon -->
+            <ImageView
+                android:layout_height="90dp"
+                android:layout_width="90dp"
+                android:layout_marginTop="20dp"
+                android:src="@drawable/india" 
+                android:contentDescription="Logo" />
+
+            <!-- App Title -->
+            <TextView
+                android:layout_height="wrap_content"
+                android:layout_width="wrap_content"
+                android:layout_marginTop="15dp"
+                android:layout_marginBottom="25dp"
+                android:textSize="26sp"
+                android:textColor="@android:color/white"
+                android:text="BGMi Loader"
+                android:textStyle="bold" />
+
+            <!-- CARD 1: OBB Status & Subscription Details -->
+            <LinearLayout
+                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_marginBottom="20dp"
+                android:background="#1A1A22"
+                android:padding="16dp"
+                android:orientation="vertical">
+
+                <!-- Row 1: Status & Percentage -->
+                <RelativeLayout
+                    android:layout_height="wrap_content"
+                    android:layout_width="match_parent"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:layout_height="wrap_content"
+                        android:layout_width="wrap_content"
+                        android:layout_alignParentStart="true"
+                        android:text="OBB not found in storage"
+                        android:textColor="#4CAF50"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_height="wrap_content"
+                        android:layout_width="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:text="100%"
+                        android:textColor="#E91E63"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </RelativeLayout>
+
+                <!-- Row 2: Subscription Live Timer -->
+                <RelativeLayout
+                    android:layout_height="wrap_content"
+                    android:layout_width="match_parent">
+
+                    <TextView
+                        android:layout_height="wrap_content"
+                        android:layout_width="wrap_content"
+                        android:layout_alignParentStart="true"
+                        android:layout_centerVertical="true"
+                        android:text="SUBSCRIPTION"
+                        android:textColor="#888888"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <!-- Seamless Live Counter Row -->
+                    <LinearLayout
+                        android:layout_height="wrap_content"
+                        android:layout_width="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <TextView android:id="@+id/tvD" android:layout_height="wrap_content" android:layout_width="wrap_content" android:textSize="14sp" android:textColor="#4CAF50" android:text="00" android:textStyle="bold" />
+                        <TextView android:layout_height="wrap_content" android:layout_width="wrap_content" android:textColor="#4CAF50" android:text="d " android:textSize="14sp"/>
+
+                        <TextView android:id="@+id/tvH" android:layout_height="wrap_content" android:layout_width="wrap_content" android:textSize="14sp" android:textColor="#4CAF50" android:text="00" android:textStyle="bold" />
+                        <TextView android:layout_height="wrap_content" android:layout_width="wrap_content" android:textColor="#4CAF50" android:text="h " android:textSize="14sp"/>
+
+                        <TextView android:id="@+id/tvM" android:layout_height="wrap_content" android:layout_width="wrap_content" android:textSize="14sp" android:textColor="#4CAF50" android:text="00" android:textStyle="bold" />
+                        <TextView android:layout_height="wrap_content" android:layout_width="wrap_content" android:textColor="#4CAF50" android:text="m " android:textSize="14sp"/>
+
+                        <TextView android:id="@+id/tvS" android:layout_height="wrap_content" android:layout_width="wrap_content" android:textSize="14sp" android:textColor="#4CAF50" android:text="00" android:textStyle="bold" />
+                        <TextView android:layout_height="wrap_content" android:layout_width="wrap_content" android:textColor="#4CAF50" android:text="s" android:textSize="14sp"/>
+                    </LinearLayout>
+                </RelativeLayout>
+            </LinearLayout>
+
+            <!-- CARD 2: Progress Status (Hidden by default, shown during copy) -->
+            <LinearLayout
+                android:id="@+id/progressCard"
+                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_marginBottom="20dp"
+                android:visibility="gone"
+                android:background="#1A1A22"
+                android:padding="16dp"
+                android:orientation="vertical">
+
+                <ProgressBar
+                    android:id="@+id/progressBar"
+                    android:layout_height="20dp"
+                    android:layout_width="match_parent"
+                    android:max="100"
+                    android:indeterminate="false"
+                    android:progressTint="#1A73E8"
+                    style="?android:attr/progressBarStyleHorizontal" />
+
+                <TextView
+                    android:id="@+id/progressText"
+                    android:layout_height="wrap_content"
+                    android:layout_width="wrap_content"
+                    android:textSize="14sp"
+                    android:textColor="@android:color/white"
+                    android:layout_marginTop="8dp"
+                    android:text="Preparing..." />
+            </LinearLayout>
+
+            <!-- CARD 3: Loader Mode Selector -->
+            <LinearLayout
+                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_marginBottom="25dp"
+                android:background="#1A1A22"
+                android:padding="16dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_height="wrap_content"
+                    android:layout_width="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:text="LOADER MODE"
+                    android:textColor="#888888"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_height="wrap_content"
+                    android:layout_width="match_parent"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnAuto"
+                        android:layout_height="50dp"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:backgroundTint="#1A73E8"
+                        android:textColor="@android:color/white"
+                        android:text="AUTO"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnImgui"
+                        android:layout_height="50dp"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:backgroundTint="#2E2E38"
+                        android:textColor="@android:color/white"
+                        android:text="IMGUI"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Control Buttons: START and STOP -->
+            <LinearLayout
+                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_marginBottom="15dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/startBgmi"
+                    android:layout_height="55dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="8dp"
+                    android:backgroundTint="#4CAF50"
+                    android:textColor="@android:color/white"
+                    android:text="START"
+                    android:textStyle="bold"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/btnStop"
+                    android:layout_height="55dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:backgroundTint="#F44336"
+                    android:textColor="@android:color/white"
+                    android:text="STOP"
+                    android:textStyle="bold"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <!-- Facebook Integration Button -->
+            <Button
+                android:id="@+id/btnFacebook"
+                android:layout_height="55dp"
+                android:layout_width="match_parent"
+                android:layout_marginBottom="25dp"
+                android:backgroundTint="#1877F2"
+                android:textColor="@android:color/white"
+                android:text="FACEBOOK LOGIN"
+                android:textStyle="bold"
+                android:textSize="15sp" />
+
+            <!-- Exit Trigger -->
+            <TextView
+                android:id="@+id/tvExitApp"
+                android:layout_height="wrap_content"
+                android:layout_width="wrap_content"
+                android:padding="10dp"
+                android:text="EXIT APP"
+                android:textColor="#F44336"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:clickable="true"
+                android:focusable="true" />
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

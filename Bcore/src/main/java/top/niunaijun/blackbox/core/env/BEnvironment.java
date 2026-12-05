@@ -21,6 +21,7 @@ public class BEnvironment {
         FileUtils.mkdirs(getSystemDir());
         FileUtils.mkdirs(getCacheDir());
         FileUtils.mkdirs(getProcDir());
+        FileUtils.mkdirs(getProcPidMapDir());
     }
 
     public static File getVirtualRoot() {
@@ -37,6 +38,14 @@ public class BEnvironment {
 
     public static File getProcDir() {
         return new File(sVirtualRoot, "proc");
+    }
+
+    public static File getProcPidMapDir() {
+        return new File(sVirtualRoot, "proc_pids");
+    }
+
+    public static File getRuntimeConfigConf() {
+        return new File(getSystemDir(), "runtime.conf");
     }
 
     public static File getCacheDir() {
@@ -137,6 +146,10 @@ public class BEnvironment {
 
     public static File getBaseApkDir(String packageName) {
         return new File(sVirtualRoot, "data/app/" + packageName + "/base.apk");
+    }
+
+    public static File getSplitApkDir(String packageName) {
+        return new File(getAppDir(packageName), "splits");
     }
 
     public static File getAppLibDir(String packageName) {

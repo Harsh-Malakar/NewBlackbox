@@ -1,0 +1,50 @@
+{
+  "allFiles": [
+    {
+      "file": "/storage/emulated/0/ZYNOXADMIN/app/build.gradle",
+      "selection": {
+        "end": {
+          "column": 0,
+          "index": 3006,
+          "line": 119
+        },
+        "start": {
+          "column": 0,
+          "index": 0,
+          "line": 0
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/ZYNOXADMIN/app/src/main/jni/Android.mk",
+      "selection": {
+        "end": {
+          "column": 0,
+          "index": 1668,
+          "line": 44
+        },
+        "start": {
+          "column": 0,
+          "index": 1668,
+          "line": 44
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/ZYNOXADMIN/app/build/.cxx/Debug/512t1y5p/arm64-v8a/android_gradle_build.json",
+      "selection": {
+        "end": {
+          "column": 38,
+          "index": 1370,
+          "line": 29
+        },
+        "start": {
+          "column": 38,
+          "index": 1370,
+          "line": 29
+        }
+      }
+    }
+  ],
+  "selectedFile": "/storage/emulated/0/ZYNOXADMIN/app/build/.cxx/Debug/512t1y5p/arm64-v8a/android_gradle_build.json"
+}

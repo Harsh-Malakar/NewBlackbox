@@ -43,6 +43,7 @@ import top.niunaijun.blackbox.entity.pm.InstalledPackage;
 import top.niunaijun.blackbox.utils.AbiUtils;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.Slog;
+import top.niunaijun.blackbox.utils.SplitApkInstaller;
 import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
 
 
@@ -613,7 +614,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         synchronized (mPackages) {
             List<InstalledPackage> installedPackages = new ArrayList<>();
             for (BPackageSettings ps : mPackages.values()) {
-                if (ps.getInstalled(userId) && !GmsCore.isGoogleAppOrService(ps.pkg.packageName)) {
+                if (ps.getInstalled(userId) && !GmsCore.isGoogleService(ps.pkg.packageName)) {
                     InstalledPackage installedPackage = new InstalledPackage();
                     installedPackage.userId = userId;
                     installedPackage.packageName = ps.pkg.packageName;
@@ -649,46 +650,48 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         long l = System.currentTimeMillis();
         InstallResult result = new InstallResult();
         File apkFile = null;
+        SplitApkInstaller.PreparedPackage prepared = null;
         try {
             if (!sUserManager.exists(userId)) {
                 sUserManager.createUser(userId);
             }
             if (option.isFlag(InstallOption.FLAG_URI_FILE)) {
-                apkFile = new File(BEnvironment.getCacheDir(), UUID.randomUUID().toString() + ".apk");
+                apkFile = new File(BEnvironment.getCacheDir(), UUID.randomUUID().toString() + ".pkg");
                 InputStream inputStream = BlackBoxCore.getContext().getContentResolver().openInputStream(Uri.parse(file));
                 FileUtils.copyFile(inputStream, apkFile);
             } else {
                 apkFile = new File(file);
             }
 
+            prepared = SplitApkInstaller.prepare(apkFile);
+            if (prepared == null || prepared.baseApk == null) {
+                return result.installError("Unsupported or corrupted APK / XAPK / APKS package.");
+            }
+            File baseApk = prepared.baseApk;
 
-
-            PackageInfo packageArchiveInfo = BlackBoxCore.getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
+            PackageInfo packageArchiveInfo = BlackBoxCore.getPackageManager().getPackageArchiveInfo(baseApk.getAbsolutePath(), 0);
             if (packageArchiveInfo == null) {
                 return result.installError("getPackageArchiveInfo error.Please check whether APK is normal.");
             }
 
-            
             String packageName = packageArchiveInfo.packageName;
             String hostPackageName = BlackBoxCore.getHostPkg();
             if (packageName.equals(hostPackageName)) {
                 return result.installError("Cannot clone BlackBox app from within BlackBox. This would create infinite recursion and is not allowed for security reasons.");
             }
-            
-            
-            if (packageName.contains("blackbox") || packageName.contains("niunaijun") || 
+
+            if (packageName.contains("blackbox") || packageName.contains("niunaijun") ||
                 packageName.contains("vspace") || packageName.contains("virtual")) {
-                
                 Slog.w(TAG, "Installing potentially BlackBox-related app: " + packageName + ". Proceed with caution.");
             }
 
-            boolean support = AbiUtils.isSupport(apkFile);
+            boolean support = AbiUtils.isSupportBundle(baseApk, prepared.splitApks);
             if (!support) {
                 String msg = packageArchiveInfo.applicationInfo.loadLabel(BlackBoxCore.getPackageManager()) + "[" + packageArchiveInfo.packageName + "]";
                 return result.installError(packageArchiveInfo.packageName,
                         msg + "\n" + (BlackBoxCore.is64Bit() ? "The box does not support 32-bit Application" : "The box does not support 64-bit Application"));
             }
-            PackageParser.Package aPackage = parserApk(apkFile.getAbsolutePath());
+            PackageParser.Package aPackage = parserApk(baseApk.getAbsolutePath());
             if (aPackage == null) {
                 return result.installError("parser apk error.");
             }
@@ -699,13 +702,14 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             }
             BPackageSettings bPackageSettings = mSettings.getPackageLPw(aPackage.packageName, aPackage, option);
 
-            
             BProcessManagerService.get().killPackageAsUser(aPackage.packageName, userId);
 
             int i = BPackageInstallerService.get().installPackageAsUser(bPackageSettings, userId);
             if (i < 0) {
                 return result.installError("install apk error.");
             }
+            SplitApkInstaller.installSplitsAndObb(prepared, aPackage.packageName, userId);
+
             synchronized (mPackages) {
                 bPackageSettings.setInstalled(true, userId);
                 bPackageSettings.save();
@@ -717,7 +721,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             return result;
         } catch (Throwable t) {
             t.printStackTrace();
+            if (result.msg == null) {
+                result.installError(t.getMessage());
+            }
         } finally {
+            if (prepared != null) {
+                prepared.cleanup();
+            }
             if (apkFile != null && option.isFlag(InstallOption.FLAG_URI_FILE)) {
                 FileUtils.deleteDir(apkFile);
             }

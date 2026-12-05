@@ -19,6 +19,7 @@ import java.util.Set;
 import top.niunaijun.blackbox.BlackBoxCore;
 
 import top.niunaijun.blackbox.core.env.BEnvironment;
+import top.niunaijun.blackbox.core.env.BoxRuntimeConfig;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.TrieTree;
 
@@ -134,17 +135,48 @@ public class IOCore {
             if (BlackBoxCore.getContext().getExternalCacheDir() != null && context.getExternalCacheDir() != null) {
                 File external = BEnvironment.getExternalUserDir(BlackBoxCore.getUserId());
 
-                
                 rule.put("/sdcard", external.getAbsolutePath());
                 rule.put(String.format("/storage/emulated/%d", systemUserId), external.getAbsolutePath());
 
-                blackRule.add("/sdcard/Pictures");
-                blackRule.add(String.format("/storage/emulated/%d/Pictures", systemUserId));
+                if (!BoxRuntimeConfig.get().isMaskRealData()) {
+                    blackRule.add("/sdcard/Pictures");
+                    blackRule.add(String.format("/storage/emulated/%d/Pictures", systemUserId));
+                }
             }
-            if (BlackBoxCore.get().isHideRoot()) {
+            BoxRuntimeConfig runtimeConfig = BoxRuntimeConfig.get();
+            boolean hideRoot = runtimeConfig.isHideRoot() || BlackBoxCore.get().isHideRoot();
+            boolean ggSupport = runtimeConfig.isSupportGameGuardian();
+            boolean termuxSupport = runtimeConfig.isTermuxSupportEnabled();
+
+            if (termuxSupport && packageName != null && packageName.startsWith("com.termux")) {
+                File termuxTmp = new File(packageInfo.dataDir, "files/usr/tmp");
+                FileUtils.mkdirs(termuxTmp.getAbsolutePath());
+                rule.put("/tmp", termuxTmp.getAbsolutePath());
+                rule.put("/var/tmp", termuxTmp.getAbsolutePath());
+            } else {
+                File appTmp = new File(packageInfo.dataDir, "cache/tmp");
+                FileUtils.mkdirs(appTmp.getAbsolutePath());
+                rule.put("/tmp", appTmp.getAbsolutePath());
+            }
+
+            if (hideRoot) {
                 hideRoot(rule);
             }
             proc(rule);
+
+            NativeCore.setHideRoot(hideRoot);
+            NativeCore.setMemorySupport(ggSupport);
+            NativeCore.setProcPidMapDir(BEnvironment.getProcPidMapDir().getAbsolutePath());
+
+            String hostNativeLibDir = BlackBoxCore.getContext().getApplicationInfo().nativeLibraryDir;
+            if (!TextUtils.isEmpty(hostNativeLibDir)) {
+                File preloadSo = new File(hostNativeLibDir, "libbcore_preload.so");
+                if (preloadSo.exists()) {
+                    NativeCore.setPreloadSoPath(preloadSo.getAbsolutePath());
+                }
+            }
+
+            configureGsmProperties(runtimeConfig);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -155,6 +187,31 @@ public class IOCore {
             get().addBlackRedirect(s);
         }
         NativeCore.enableIO();
+    }
+
+    private void configureGsmProperties(BoxRuntimeConfig config) {
+        NativeCore.clearSpoofProperties();
+        if (!config.isGsmSpoofEnabled()) {
+            NativeCore.setSpoofEnabled(false);
+            return;
+        }
+        String profile = config.getGsmCarrierProfile();
+        String opNumeric = BoxRuntimeConfig.getOperatorNumeric(profile);
+        String opName = BoxRuntimeConfig.getOperatorName(profile);
+        String countryIso = BoxRuntimeConfig.getCountryIso(profile);
+
+        NativeCore.setSpoofProperty("gsm.operator.numeric", opNumeric);
+        NativeCore.setSpoofProperty("gsm.sim.operator.numeric", opNumeric);
+        NativeCore.setSpoofProperty("gsm.operator.alpha", opName);
+        NativeCore.setSpoofProperty("gsm.sim.operator.alpha", opName);
+        NativeCore.setSpoofProperty("gsm.operator.iso-country", countryIso);
+        NativeCore.setSpoofProperty("gsm.sim.operator.iso-country", countryIso);
+        NativeCore.setSpoofProperty("gsm.sim.state", "READY");
+        NativeCore.setSpoofProperty("gsm.network.type", "LTE");
+        NativeCore.setSpoofProperty("gsm.current.phone-type", "1");
+        NativeCore.setSpoofProperty("ro.boot.qemu", "0");
+        NativeCore.setSpoofProperty("ro.kernel.qemu", "0");
+        NativeCore.setSpoofEnabled(true);
     }
 
     private void hideRoot(Map<String, String> rule) {

@@ -122,25 +122,14 @@ public class ProxyVpnService extends VpnService {
             }
             
             Builder builder = new Builder();
-            
-            
-            builder.setSession("BlackBox VPN");
-            
-            
+
+            builder.setSession("BlackBox Safe Local Route");
             builder.addAddress("10.0.0.2", 32);
-            
-            
-            builder.addRoute("0.0.0.0", 0);  
-            
-            
+            // Only route the virtual subnet rather than 0.0.0.0/0 so apps retain full real internet access.
+            builder.addRoute("10.0.0.0", 24);
             builder.addDnsServer("8.8.8.8");
             builder.addDnsServer("8.8.4.4");
-            
-            
             builder.addAllowedApplication(getPackageName());
-            
-            
-            builder.setSession("BlackBox Internet Access");
             
             Slog.d(TAG, "VPN builder configured, establishing interface...");
             

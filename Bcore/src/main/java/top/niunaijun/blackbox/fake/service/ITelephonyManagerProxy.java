@@ -5,20 +5,18 @@ import android.os.IBinder;
 import android.telephony.TelephonyManager;
 import android.util.Log;
 
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 
 import black.android.os.BRServiceManager;
 import black.com.android.internal.telephony.BRITelephonyStub;
-import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.core.env.BoxRuntimeConfig;
 import top.niunaijun.blackbox.entity.location.BCell;
 import top.niunaijun.blackbox.fake.frameworks.BLocationManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
-import top.niunaijun.blackbox.utils.Md5Utils;
 
 
 public class ITelephonyManagerProxy extends BinderInvocationStub {
@@ -44,13 +42,19 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
         return false;
     }
 
+    private static String activePkg() {
+        String pkg = BActivityThread.getAppPackageName();
+        return pkg != null ? pkg : "blackbox";
+    }
+
     @ProxyMethod("getDeviceId")
     public static class GetDeviceId extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            if (BoxRuntimeConfig.get().isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getVirtualImei(activePkg(), BActivityThread.getUserId(), 0);
+            }
+            return method.invoke(who, args);
         }
     }
 
@@ -58,9 +62,11 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class getImeiForSlot extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            if (BoxRuntimeConfig.get().isGsmSpoofEnabled()) {
+                int slot = (args != null && args.length > 0 && args[0] instanceof Integer) ? (Integer) args[0] : 0;
+                return BoxRuntimeConfig.getVirtualImei(activePkg(), BActivityThread.getUserId(), slot);
+            }
+            return method.invoke(who, args);
         }
     }
 
@@ -68,9 +74,10 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetMeidForSlot extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            if (BoxRuntimeConfig.get().isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getVirtualMeid(activePkg(), BActivityThread.getUserId());
+            }
+            return method.invoke(who, args);
         }
     }
 
@@ -81,7 +88,6 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
             return true;
         }
     }
-
 
     @ProxyMethod("getLine1NumberForDisplay")
     public static class getLine1NumberForDisplay extends MethodHook {
@@ -95,7 +101,11 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetSubscriberId extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            BoxRuntimeConfig cfg = BoxRuntimeConfig.get();
+            if (cfg.isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getVirtualImsi(activePkg(), BActivityThread.getUserId(), cfg.getGsmCarrierProfile());
+            }
+            return method.invoke(who, args);
         }
     }
 
@@ -103,7 +113,22 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetDeviceIdWithFeature extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            if (BoxRuntimeConfig.get().isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getVirtualImei(activePkg(), BActivityThread.getUserId(), 0);
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getSimSerialNumber")
+    public static class GetSimSerialNumber extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            BoxRuntimeConfig cfg = BoxRuntimeConfig.get();
+            if (cfg.isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getVirtualIccid(activePkg(), BActivityThread.getUserId(), cfg.getGsmCarrierProfile());
+            }
+            return method.invoke(who, args);
         }
     }
 
@@ -111,15 +136,17 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetCellLocation extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Log.d(TAG, "getCellLocation");
             if (BLocationManager.isFakeLocationEnable()) {
                 BCell cell = BLocationManager.get().getCell(BActivityThread.getUserId(), BActivityThread.getAppPackageName());
                 if (cell != null) {
-                    
                     return null;
                 }
             }
-            return method.invoke(who, args);
+            try {
+                return method.invoke(who, args);
+            } catch (Throwable e) {
+                return null;
+            }
         }
     }
 
@@ -129,7 +156,6 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             if (BLocationManager.isFakeLocationEnable()) {
                 List<BCell> cell = BLocationManager.get().getAllCell(BActivityThread.getUserId(), BActivityThread.getAppPackageName());
-                
                 return cell;
             }
             try {
@@ -144,8 +170,89 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetNetworkOperator extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Log.d(TAG, "getNetworkOperator");
+            BoxRuntimeConfig cfg = BoxRuntimeConfig.get();
+            if (cfg.isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getOperatorNumeric(cfg.getGsmCarrierProfile());
+            }
             return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getNetworkOperatorName")
+    public static class GetNetworkOperatorName extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            BoxRuntimeConfig cfg = BoxRuntimeConfig.get();
+            if (cfg.isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getOperatorName(cfg.getGsmCarrierProfile());
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getSimOperatorNumericForPhone")
+    public static class GetSimOperatorNumericForPhone extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            BoxRuntimeConfig cfg = BoxRuntimeConfig.get();
+            if (cfg.isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getOperatorNumeric(cfg.getGsmCarrierProfile());
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getSimOperatorNameForPhone")
+    public static class GetSimOperatorNameForPhone extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            BoxRuntimeConfig cfg = BoxRuntimeConfig.get();
+            if (cfg.isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getOperatorName(cfg.getGsmCarrierProfile());
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getNetworkCountryIsoForPhone")
+    public static class GetNetworkCountryIsoForPhone extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            BoxRuntimeConfig cfg = BoxRuntimeConfig.get();
+            if (cfg.isGsmSpoofEnabled()) {
+                return BoxRuntimeConfig.getCountryIso(cfg.getGsmCarrierProfile());
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getSimStateForSlotIndex")
+    public static class GetSimStateForSlotIndex extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (BoxRuntimeConfig.get().isGsmSpoofEnabled()) {
+                return TelephonyManager.SIM_STATE_READY;
+            }
+            try {
+                return method.invoke(who, args);
+            } catch (Throwable e) {
+                return TelephonyManager.SIM_STATE_READY;
+            }
+        }
+    }
+
+    @ProxyMethod("getActivePhoneTypeForSlot")
+    public static class GetActivePhoneTypeForSlot extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (BoxRuntimeConfig.get().isGsmSpoofEnabled()) {
+                return TelephonyManager.PHONE_TYPE_GSM;
+            }
+            try {
+                return method.invoke(who, args);
+            } catch (Throwable e) {
+                return TelephonyManager.PHONE_TYPE_GSM;
+            }
         }
     }
 
@@ -153,25 +260,34 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetNetworkTypeForSubscriber extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (BoxRuntimeConfig.get().isGsmSpoofEnabled()) {
+                return TelephonyManager.NETWORK_TYPE_LTE;
+            }
             try {
                 return method.invoke(who, args);
             } catch (Throwable e) {
-                return 0;
+                return TelephonyManager.NETWORK_TYPE_LTE;
             }
         }
+    }
+
+    @ProxyMethod("getDataNetworkTypeForSubscriber")
+    public static class GetDataNetworkTypeForSubscriber extends GetNetworkTypeForSubscriber {
     }
 
     @ProxyMethod("getNeighboringCellInfo")
     public static class GetNeighboringCellInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Log.d(TAG, "getNeighboringCellInfo");
             if (BLocationManager.isFakeLocationEnable()) {
-                List<BCell> cell = BLocationManager.get().getNeighboringCell(BActivityThread.getUserId(), BActivityThread.getAppPackageName());
-                
                 return null;
             }
-            return method.invoke(who, args);
+            try {
+                return method.invoke(who, args);
+            } catch (Throwable e) {
+                Log.w(TAG, "getNeighboringCellInfo failed: " + e.getMessage());
+                return null;
+            }
         }
     }
 }

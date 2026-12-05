@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.core.env.BoxRuntimeConfig;
 import top.niunaijun.blackbox.core.system.BProcessManagerService;
 import top.niunaijun.blackbox.core.system.ISystemService;
 import top.niunaijun.blackbox.core.system.ProcessRecord;
@@ -163,17 +164,28 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
                 BlackBoxCore.getContext().getSystemService(Context.ACTIVITY_SERVICE);
         List<ActivityManager.RunningAppProcessInfo> runningAppProcesses = manager.getRunningAppProcesses();
         Map<Integer, ActivityManager.RunningAppProcessInfo> runningProcessMap = new HashMap<>();
-        for (ActivityManager.RunningAppProcessInfo runningProcess : runningAppProcesses) {
-            runningProcessMap.put(runningProcess.pid, runningProcess);
+        if (runningAppProcesses != null) {
+            for (ActivityManager.RunningAppProcessInfo runningProcess : runningAppProcesses) {
+                runningProcessMap.put(runningProcess.pid, runningProcess);
+            }
         }
-        List<ProcessRecord> packageProcessAsUser = BProcessManagerService.get().getPackageProcessAsUser(callerPackage, userId);
+        boolean exposeAllInUser = BoxRuntimeConfig.get().isSupportGameGuardian();
+        List<ProcessRecord> targetProcesses = exposeAllInUser
+                ? BProcessManagerService.get().getRunningProcessesAsUser(userId)
+                : BProcessManagerService.get().getPackageProcessAsUser(callerPackage, userId);
 
         RunningAppProcessInfo appProcessInfo = new RunningAppProcessInfo();
-        for (ProcessRecord processRecord : packageProcessAsUser) {
+        for (ProcessRecord processRecord : targetProcesses) {
             ActivityManager.RunningAppProcessInfo runningAppProcessInfo = runningProcessMap.get(processRecord.pid);
             if (runningAppProcessInfo != null) {
-                runningAppProcessInfo.processName = processRecord.processName;
-                appProcessInfo.mAppProcessInfoList.add(runningAppProcessInfo);
+                ActivityManager.RunningAppProcessInfo copy = new ActivityManager.RunningAppProcessInfo();
+                copy.pid = runningAppProcessInfo.pid;
+                copy.uid = processRecord.buid > 0 ? processRecord.buid : runningAppProcessInfo.uid;
+                copy.processName = processRecord.processName;
+                copy.importance = runningAppProcessInfo.importance;
+                copy.lru = runningAppProcessInfo.lru;
+                copy.pkgList = new String[]{processRecord.getPackageName()};
+                appProcessInfo.mAppProcessInfoList.add(copy);
             }
         }
         return appProcessInfo;

@@ -21,7 +21,9 @@ import black.android.providers.BRSettingsSecure;
 import black.android.providers.BRSettingsSystem;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.fake.service.context.providers.ContentProviderStub;
+import top.niunaijun.blackbox.fake.service.context.providers.MaskedSystemProviderStub;
 import top.niunaijun.blackbox.fake.service.context.providers.SystemProviderStub;
+import top.niunaijun.blackbox.fake.service.context.providers.VirtualProviderMask;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
@@ -40,15 +42,19 @@ public class ContentProviderDelegate {
         if (iInterface instanceof Proxy)
             return;
         IInterface bContentProvider;
-        switch (auth) {
-            case "media":
-            case "telephony":
-            case "settings":
-                bContentProvider = new SystemProviderStub().wrapper(iInterface, BlackBoxCore.getHostPkg());
-                break;
-            default:
-                bContentProvider = new ContentProviderStub().wrapper(iInterface, BlackBoxCore.getHostPkg());
-                break;
+        if (VirtualProviderMask.isMaskedAuthority(auth)) {
+            bContentProvider = new MaskedSystemProviderStub().wrapperMasked(iInterface, auth);
+        } else {
+            switch (auth) {
+                case "media":
+                case "telephony":
+                case "settings":
+                    bContentProvider = new SystemProviderStub().wrapper(iInterface, BlackBoxCore.getHostPkg());
+                    break;
+                default:
+                    bContentProvider = new ContentProviderStub().wrapper(iInterface, BlackBoxCore.getHostPkg());
+                    break;
+            }
         }
         if (BuildCompat.isOreo()) {
             BRContentProviderHolderOreo.get(holder)._set_provider(bContentProvider);

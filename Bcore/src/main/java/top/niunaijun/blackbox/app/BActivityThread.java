@@ -203,8 +203,17 @@ public class BActivityThread extends IBActivityThread.Stub {
     }
 
     public Service createService(ServiceInfo serviceInfo, IBinder token) {
+        if (serviceInfo == null || serviceInfo.name == null) {
+            return null;
+        }
         if (!BActivityThread.currentActivityThread().isInit()) {
             BActivityThread.currentActivityThread().bindApplication(serviceInfo.packageName, serviceInfo.processName);
+        }
+        String loadedPkg = mBoundApplication != null && mBoundApplication.appInfo != null
+                ? mBoundApplication.appInfo.packageName : null;
+        if (loadedPkg != null && serviceInfo.packageName != null && !loadedPkg.equals(serviceInfo.packageName)) {
+            Slog.w(TAG, "Ignoring stale service " + serviceInfo.name + " (" + serviceInfo.packageName + ") in process for " + loadedPkg);
+            return null;
         }
         ClassLoader classLoader = BRLoadedApk.get(mBoundApplication.info).getClassLoader();
         Service service;
@@ -896,8 +905,10 @@ public class BActivityThread extends IBActivityThread.Stub {
         try {
             for (ProviderInfo providerInfo : providers) {
                 try {
-                    if (processName.equals(providerInfo.processName) ||
-                            providerInfo.processName.equals(context.getPackageName()) || providerInfo.multiprocess) {
+                    String providerProcess = providerInfo.processName != null
+                            ? providerInfo.processName
+                            : providerInfo.packageName;
+                    if (processName.equals(providerProcess) || providerInfo.multiprocess) {
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
                     }
                 } catch (SecurityException se) {
@@ -1025,8 +1036,10 @@ public class BActivityThread extends IBActivityThread.Stub {
                         Slog.w(TAG, "Skipping anti-detect ContentProvider: " + providerInfo.name);
                         continue;
                     }
-                    if (processName.equals(providerInfo.processName) ||
-                            providerInfo.processName.equals(context.getPackageName()) || providerInfo.multiprocess) {
+                    String providerProcess = providerInfo.processName != null
+                            ? providerInfo.processName
+                            : providerInfo.packageName;
+                    if (processName.equals(providerProcess) || providerInfo.multiprocess) {
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
                     }
                 } catch (Throwable ignored) {

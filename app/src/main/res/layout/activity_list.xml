@@ -4,6 +4,7 @@
         xmlns:tools="http://schemas.android.com/tools"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="@color/bg_dark"
         android:orientation="vertical"
         tools:context=".view.list.ListActivity">
 
@@ -21,10 +22,9 @@
         <com.ferfalk.simplesearchview.SimpleSearchView
                 android:id="@+id/searchView"
                 app:type="card"
-
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@color/primary" />
+                android:background="@color/surface_card" />
 
     </FrameLayout>
 

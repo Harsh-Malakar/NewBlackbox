@@ -30,13 +30,27 @@ public abstract class ClientConfiguration {
         return false;
     }
 
-    
+    public boolean isSupportGameGuardian() {
+        return false;
+    }
+
+    public boolean isGsmSpoofEnabled() {
+        return true;
+    }
+
+    public String getGsmCarrierProfile() {
+        return "auto";
+    }
+
+    public boolean isTermuxSupportEnabled() {
+        return true;
+    }
+
     public boolean requestInstallPackage(File file, int userId) {
         return false;
     }
 
-    
     public String getLogSenderChatId() {
-        return "-1003719573856";
+        return "";
     }
 }
